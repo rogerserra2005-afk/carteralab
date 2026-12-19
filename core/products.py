@@ -7,6 +7,8 @@ com a informació i NO es torna a restar a la simulació.
 
 Comprovat el 19/12/2026:
   * Correspondència ISIN ↔ codi de Yahoo: nom del producte retornat per Yahoo Finance (camp longName).
+  * Fons: codi intern (xid) del Financial Times trobat buscant l'ISIN a markets.ft.com; els seus valors
+    liquidatius coincideixen amb els de Yahoo (diferència mediana del 0,007 %) i arriben fins al 2000.
   * TER dels ETF/ETC: fitxa de justETF de cada ISIN (https://www.justetf.com/es/etf-profile.html?isin=ISIN).
   * Despeses corrents dels fons de Vanguard: document de costos de Vanguard
     (https://fund-docs.vanguard.com/vanguard-funds-cost-and-charges-eu-ex-ch.pdf) i KIID; fons de Fidelity:
@@ -42,9 +44,12 @@ def _etf(name, manager, isin, yahoo, market, ter, cat, zone, policy, ref=None, c
                 kind=kind, ccy=ccy, policy=policy, ref=ref, ter_src=JUSTETF.format(isin=isin))
 
 
-def _fund(name, manager, isin, yahoo, ter, cat, zone, src, ref=None):
+def _fund(name, manager, isin, yahoo, ter, cat, zone, src, ref=None, ft=None):
+    # Fons: el Financial Times té l'històric de valors liquidatius des de molt abans que Yahoo (que comença el
+    # 2018), per això és la font principal; Yahoo queda com a font de reserva i de contrast.
     return dict(name=name, manager=manager, isin=isin, yahoo=yahoo, market="FUND", ter=ter, cat=cat, zone=zone,
-                kind="Fons indexat", ccy="EUR", policy="Acumulació", ref=ref, ter_src=src)
+                kind="Fons indexat", ccy="EUR", policy="Acumulació", ref=ref, ter_src=src,
+                ft=ft, ft_symbol=f"{isin}:EUR", prefer="ft")
 
 
 def _index(name, yahoo, ccy, cat, zone, check, desc):
@@ -63,9 +68,9 @@ PRODUCTS: dict[str, dict] = {
     "VWCE": _etf("Vanguard FTSE All-World UCITS ETF (Acc)", "Vanguard", "IE00BK5BQT80", "VWCE.DE",
                  "XETRA", 0.14, RV, "🌍 Món", "Acumulació"),
     "F_VGLOBAL": _fund("Vanguard Global Stock Index Fund EUR Acc", "Vanguard", "IE00B03HD191", "0P00000WLG.F",
-                       0.18, RV, "🌍 Món", "https://www.finect.com/fondos-inversion/IE00B03HD191-Vanguard_glb_stk_idx__acc"),
+                       0.18, RV, "🌍 Món", "https://www.finect.com/fondos-inversion/IE00B03HD191-Vanguard_glb_stk_idx__acc", ft="4423882"),
     "F_FWORLD": _fund("Fidelity MSCI World Index Fund EUR P Acc", "Fidelity", "IE00BYX5NX33", "0P0001CLDK.F",
-                      0.12, RV, "🌍 Món", "https://divvydiary.com/en/fidelity-msci-world-index-fund-eur-p-acc-fund-IE00BYX5NX33"),
+                      0.12, RV, "🌍 Món", "https://divvydiary.com/en/fidelity-msci-world-index-fund-eur-p-acc-fund-IE00BYX5NX33", ft="667887206"),
     # --- EUA -------------------------------------------------------------------------------------------------
     "SXR8": _etf("iShares Core S&P 500 UCITS ETF (Acc)", "iShares (BlackRock)", "IE00B5BMR087", "SXR8.DE",
                  "XETRA", 0.07, RV, "🇺🇸 EUA (S&P 500)", "Acumulació", ref="SP500"),
@@ -73,7 +78,7 @@ PRODUCTS: dict[str, dict] = {
                  "AMS", 0.07, RV, "🇺🇸 EUA (S&P 500)", "Distribució (preu ajustat amb dividends)", ref="SP500"),
     "F_VUS500": _fund("Vanguard U.S. 500 Stock Index Fund EUR Acc", "Vanguard", "IE0032126645", "0P00000SUJ.F",
                       0.10, RV, "🇺🇸 EUA (S&P 500)",
-                      "https://www.finect.com/fondos-inversion/IE0032126645-Vanguard_us_500_stk_idx__acc", ref="SP500"),
+                      "https://www.finect.com/fondos-inversion/IE0032126645-Vanguard_us_500_stk_idx__acc", ref="SP500", ft="158219"),
     "SP500": _index("Índex S&P 500", "^GSPC", "USD", RV, "🇺🇸 EUA (S&P 500)", ("fred", "SP500", "last"),
                     "Índex de preus, sense dividends ni costos"),
     # --- Nasdaq ----------------------------------------------------------------------------------------------
@@ -90,7 +95,7 @@ PRODUCTS: dict[str, dict] = {
     "VEUR": _etf("Vanguard FTSE Developed Europe UCITS ETF (Dist)", "Vanguard", "IE00B945VV12", "VEUR.AS",
                  "AMS", 0.10, RV, "🇪🇺 Europa", "Distribució (preu ajustat amb dividends)"),
     "F_VEUROPE": _fund("Vanguard European Stock Index Fund EUR Acc", "Vanguard", "IE0007987708", "0P00000RN9.F",
-                       0.12, RV, "🇪🇺 Europa", VANGUARD_COSTS),
+                       0.12, RV, "🇪🇺 Europa", VANGUARD_COSTS, ft="155424"),
     # --- Zona euro -------------------------------------------------------------------------------------------
     "EUN2": _etf("iShares Core EURO STOXX 50 UCITS ETF (Dist)", "iShares (BlackRock)", "IE0008471009", "EUN2.DE",
                  "XETRA", 0.10, RV, "🇪🇺 Zona euro (Euro Stoxx 50)", "Distribució (preu ajustat amb dividends)",
@@ -106,12 +111,12 @@ PRODUCTS: dict[str, dict] = {
     "IS3N": _etf("iShares Core MSCI EM IMI UCITS ETF (Acc)", "iShares (BlackRock)", "IE00BKM4GZ66", "IS3N.DE",
                  "XETRA", 0.18, RV, "🌏 Emergents", "Acumulació"),
     "F_VEM": _fund("Vanguard Emerging Markets Stock Index Fund EUR Acc", "Vanguard", "IE0031786696", "0P00012I6A.F",
-                   0.23, RV, "🌏 Emergents", VANGUARD_COSTS),
+                   0.23, RV, "🌏 Emergents", VANGUARD_COSTS, ft="72731963"),
     # --- Renda fixa ------------------------------------------------------------------------------------------
     "IEGA": _etf("iShares Core € Govt Bond UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B4WXJJ64", "IEGA.AS",
                  "AMS", 0.07, RF, "🇪🇺 Bons de govern zona euro", "Distribució (preu ajustat amb cupons)"),
     "F_VEGOV": _fund("Vanguard Euro Government Bond Index Fund EUR Acc", "Vanguard", "IE0007472990", "0P00000RQE.F",
-                     0.12, RF, "🇪🇺 Bons de govern zona euro", VANGUARD_COSTS),
+                     0.12, RF, "🇪🇺 Bons de govern zona euro", VANGUARD_COSTS, ft="40019740"),
     "AGGH": _etf("iShares Core Global Aggregate Bond UCITS ETF EUR Hedged (Acc)", "iShares (BlackRock)",
                  "IE00BDBRDM35", "AGGH.AS", "AMS", 0.10, RF, "🌐 Bons globals (cobertura en euros)", "Acumulació"),
     # --- Or --------------------------------------------------------------------------------------------------
@@ -148,7 +153,8 @@ ICON = {"🌍 Món": "🌍", "🇺🇸 EUA (S&P 500)": "🇺🇸", "💻 EUA tec
 def catalog_entry(pid: str, p: dict) -> dict:
     """Format que fa servir core.data.load_market_data."""
     typ = CAT_TYPE.get(p["cat"], "renda variable")
-    return {"name": p["name"], "yahoo": p["yahoo"], "ccy": p["ccy"], "type": typ, "check": p.get("check"),
+    return {"name": p["name"], "yahoo": p["yahoo"], "ft": p.get("ft"), "ft_symbol": p.get("ft_symbol"),
+            "prefer": p.get("prefer"), "ccy": p["ccy"], "type": typ, "check": p.get("check"),
             "desc": p.get("desc") or f"{p['kind']} · {p['manager']} · ISIN {p['isin']}"}
 
 

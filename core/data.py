@@ -1,6 +1,7 @@
 """Descàrrega de dades reals i contrast amb una segona font independent.
 
-Font principal: Yahoo Finance (llibreria yfinance), preus de tancament diaris.
+Font principal: Yahoo Finance (llibreria yfinance), preus de tancament diaris. Segona font de preus: Financial
+Times (markets.ft.com), per als valors que no són a Yahoo i per als fons (històric més llarg).
 Fonts de contrast (independents de Yahoo):
   * FRED (Reserva Federal de St. Louis): S&P 500, Nasdaq 100, Bitcoin i Ether
     (Coinbase) i tipus de canvi EUR/USD oficial (Fed H.10).
@@ -242,7 +243,7 @@ def load_market_data(asset_keys: list[str], base_ccy: str = "EUR",
     catalog = {**CATALOG, **(custom or {})}
     raw, names, types, rows, checks, warns = {}, {}, {}, [], [], []
 
-    need_fx = any(catalog[k]["ccy"] != base_ccy for k in asset_keys if catalog[k]["yahoo"])
+    need_fx = any(catalog[k]["ccy"] != base_ccy for k in asset_keys if has_prices(catalog[k]))
     fx = None
 
     # Les fonts de contrast (FRED, BdE, BCE...) poden trigar ~10 s cadascuna: les baixem en paral·lel
@@ -252,7 +253,7 @@ def load_market_data(asset_keys: list[str], base_ccy: str = "EUR",
     if verify:
         for k in asset_keys:
             chk = catalog[k].get("check")
-            if catalog[k]["yahoo"] and chk and chk[:2] not in sec_jobs:
+            if has_prices(catalog[k]) and chk and chk[:2] not in sec_jobs:
                 sec_jobs[chk[:2]] = pool.submit(fetch_secondary, chk[0], chk[1])
     fx_job = pool.submit(fetch_fred, "DEXUSEU") if need_fx else None
     pool.shutdown(wait=False)
@@ -266,15 +267,15 @@ def load_market_data(asset_keys: list[str], base_ccy: str = "EUR",
     for k in asset_keys:
         meta = catalog[k]
         names[k], types[k] = meta["name"], meta["type"]
-        if meta["yahoo"] is None:
+        if not has_prices(meta):
             continue
         try:
-            s = fetch_yahoo(meta["yahoo"])
+            s, src = fetch_prices(meta)
         except Exception as e:
-            warns.append(f"No s'han pogut descarregar dades de {meta['name']} ({meta['yahoo']}): {e}")
+            warns.append(f"No s'han pogut descarregar dades de {meta['name']}: {e}")
             continue
         raw[k] = s
-        rows.append({"Actiu": meta["name"], "Font": f"Yahoo Finance ({meta['yahoo']})",
+        rows.append({"Actiu": meta["name"], "Font": src,
                      "Descripció": meta.get("desc", ""), "Moneda original": meta["ccy"],
                      "Primera dada": s.index[0].date(), "Última dada": s.index[-1].date(),
                      "Observacions": len(s), "Salts sospitosos": anomalies(s, meta["type"])})
@@ -286,11 +287,11 @@ def load_market_data(asset_keys: list[str], base_ccy: str = "EUR",
                 res = compare_sources(s, sec, how)
             except Exception as e:
                 res = {"status": "font no disponible", "error": str(e)[:120]}
-            checks.append({"Actiu": meta["name"], "Font principal": f"Yahoo ({meta['yahoo']})",
+            checks.append({"Actiu": meta["name"], "Font principal": src,
                            "Font de contrast": f"{SOURCE_LABEL[kind]}{' ' + ident if ident else ''}"
                                                f"{' (mitjana mensual)' if how == 'mean' else ''}", **res})
         elif verify:
-            checks.append({"Actiu": meta["name"], "Font principal": f"Yahoo ({meta['yahoo']})",
+            checks.append({"Actiu": meta["name"], "Font principal": src,
                            "Font de contrast": "—", "status": "sense segona font gratuïta"})
 
     if not raw and "CASH" not in asset_keys:
@@ -304,7 +305,7 @@ def load_market_data(asset_keys: list[str], base_ccy: str = "EUR",
     cols = {}
     for k in asset_keys:
         meta = catalog[k]
-        if meta["yahoo"] is None:
+        if not has_prices(meta):
             cols[k] = pd.Series(1.0, index=cal)
             continue
         if k not in raw:
@@ -351,3 +352,108 @@ def search_yahoo(query: str, max_results: int = 8) -> list[dict]:
                     "exchange": q.get("exchDisp") or q.get("exchange", ""), "kind": kind, "market": market,
                     "ccy": yahoo_currency(sym)})
     return out
+
+
+# --------------------------------------------------------------------------- #
+# Segona font de preus: Financial Times (markets.ft.com)
+# --------------------------------------------------------------------------- #
+# El Financial Times publica cotitzacions històriques d'accions, ETF i fons de tot el món (també fons que no són
+# a Yahoo, i es poden buscar per ISIN). Fem servir els mateixos serveis que la seva web pública: el cercador
+# (searchapi) i la taula de preus històrics de cada valor, identificat pel seu codi intern (xid).
+FT = "https://markets.ft.com/data"
+
+
+def has_prices(meta: dict) -> bool:
+    return bool(meta.get("yahoo") or meta.get("ft"))
+
+
+def fetch_prices(meta: dict) -> tuple[pd.Series, str]:
+    """Preus d'un actiu: Yahoo Finance i, si no hi és o falla, Financial Times."""
+    errors = []
+    order = ["ft", "yahoo"] if meta.get("prefer") == "ft" else ["yahoo", "ft"]
+    for src in order:
+        if not meta.get(src):
+            continue
+        try:
+            if src == "yahoo":
+                return fetch_yahoo(meta["yahoo"]), f"Yahoo Finance ({meta['yahoo']})"
+            return fetch_ft(meta["ft"]), f"Financial Times ({meta.get('ft_symbol') or meta['ft']})"
+        except Exception as e:  # noqa: BLE001
+            errors.append(f"{src}: {e}")
+    raise RuntimeError("; ".join(errors) or "sense font de preus")
+
+
+def cross_check(meta: dict) -> dict | None:
+    """Per als actius que són a Yahoo i al Financial Times: compara les dues fonts dia a dia (mes a mes)."""
+    if not (meta.get("yahoo") and meta.get("ft")):
+        return None
+    try:
+        res = compare_sources(fetch_ft(meta["ft"]), fetch_yahoo(meta["yahoo"]), "last")
+    except Exception as e:  # noqa: BLE001
+        res = {"status": "font no disponible", "error": str(e)[:120]}
+    return {"Actiu": meta["name"], "Font principal": f"Financial Times ({meta.get('ft_symbol')})",
+            "Font de contrast": f"Yahoo Finance ({meta['yahoo']})", **res}
+
+
+def ft_search(query: str, max_results: int = 8) -> list[dict]:
+    """Cerca al Financial Times per nom, codi o ISIN."""
+    r = requests.get(f"{FT}/searchapi/searchsecurities", params={"query": query}, headers=HEADERS, timeout=TIMEOUT)
+    r.raise_for_status()
+    out = []
+    for q in (r.json().get("data") or {}).get("security", [])[:max_results]:
+        sym, cls = q.get("symbol", ""), q.get("assetClass", "")
+        if cls not in ("Equities", "Funds", "ETFs") or not q.get("xid"):
+            continue
+        kind = {"Equities": "Acció", "Funds": "Fons", "ETFs": "ETF"}[cls]
+        exch = sym.split(":")[-1] if ":" in sym else ""
+        out.append({"symbol": sym, "name": q.get("name") or sym, "xid": str(q["xid"]), "kind": kind,
+                    "exchange": exch, "source": "Financial Times",
+                    "market": "FUND" if kind == "Fons" else _FT_MARKET.get(exch, "OTHER")})
+    return out
+
+
+_FT_MARKET = {"MCE": "BME", "GER": "XETRA", "FRA": "XETRA", "AEX": "AMS", "LSE": "LSE", "NYQ": "US", "NSQ": "US",
+              "NAS": "US", "NYS": "US", "ASQ": "US"}
+
+
+def ft_currency(symbol: str, kind: str) -> str | None:
+    """Moneda de cotització segons la fitxa del FT."""
+    if kind == "Fons" and ":" in symbol:
+        return symbol.split(":")[-1]
+    path = {"Acció": "equities", "ETF": "etfs", "Fons": "funds"}[kind]
+    html = _get_text(f"{FT}/{path}/tearsheet/summary?s={symbol}")
+    import re
+    m = re.search(r"&quot;currency&quot;:&quot;([A-Z]{3})&quot;", html) or re.search(r"Price \(([A-Z]{3})\)", html)
+    return m.group(1) if m else None
+
+
+def _ft_chunk(xid: str, a: pd.Timestamp, b: pd.Timestamp) -> pd.Series:
+    import re
+    r = requests.get(f"{FT}/equities/ajax/get-historical-prices", headers=HEADERS, timeout=TIMEOUT,
+                     params={"startDate": a.strftime("%Y/%m/%d"), "endDate": b.strftime("%Y/%m/%d"), "symbol": xid})
+    r.raise_for_status()
+    html = r.json().get("html", "")
+    dates, closes = [], []
+    for row in html.split("<tr>")[1:]:
+        d = re.search(r'hide-small-below">([^<]+)</span>', row)
+        tds = re.findall(r"<td>([^<]*)</td>", row)   # obertura, màxim, mínim, tancament, (volum)
+        if d and len(tds) >= 4:
+            try:
+                closes.append(float(tds[3].replace(",", "")))
+                dates.append(pd.to_datetime(d.group(1), format="%A, %B %d, %Y"))
+            except ValueError:
+                continue
+    return pd.Series(closes, index=pd.DatetimeIndex(dates), dtype=float)
+
+
+def fetch_ft(xid: str, start: str = "2000-01-01") -> pd.Series:
+    """Preus de tancament diaris del Financial Times, baixats any a any (el servei no en dona més d'un cop)."""
+    from concurrent.futures import ThreadPoolExecutor
+    end = pd.Timestamp.today().normalize()
+    years = list(range(pd.Timestamp(start).year, end.year + 1))
+    spans = [(pd.Timestamp(f"{y}-01-01"), min(pd.Timestamp(f"{y}-12-31"), end)) for y in years]
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        parts = [p for p in pool.map(lambda ab: _ft_chunk(xid, *ab), spans) if len(p)]
+    if not parts:
+        raise RuntimeError(f"El Financial Times no té preus per al valor {xid}")
+    return _clean(pd.concat(parts))

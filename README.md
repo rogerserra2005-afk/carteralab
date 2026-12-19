@@ -11,7 +11,7 @@ amb preus històrics reals, com hauria anat i com haurien anat diverses alternat
 2. **🧺 Cartera**: plantilles o cartera **des de zero**. Per afegir un actiu tries la categoria (renda variable,
    renda fixa, or, cripto, efectiu), la **zona o índex** (Món, EUA, Nasdaq, Europa, zona euro, Espanya,
    emergents…) i el **producte concret** (ETF o fons indexat amb gestora, ISIN i TER). També es pot buscar
-   qualsevol acció, ETF o fons de Yahoo Finance pel nom. Els % **s'ajusten sols al 100 %**.
+   qualsevol acció, ETF o fons de Yahoo Finance o del Financial Times pel nom, el codi o l'ISIN. Els % **s'ajusten sols al 100 %**.
 3. **📊 Resultats**: rànquing complet contra alternatives (sense cripto, 10 % i 20 % cripto, equiponderada,
    paritat de risc, mínima volatilitat, màxim Sharpe i la variant que creïs tu), amb els **productes concrets** de
    cada alternativa, les **comissions** del bròker (i la mateixa cartera a cada bròker), gràfics d'evolució,
@@ -24,6 +24,10 @@ amb preus històrics reals, com hauria anat i com haurien anat diverses alternat
    pujar en un fitxer.
 
 ## Productes i dades
+- **Dues fonts de preus.** Yahoo Finance és la principal per a ETF, accions, índexs i cripto. El **Financial Times**
+  (markets.ft.com) és la segona: s'hi busquen els valors que no són a Yahoo (sobretot fons d'inversió, per ISIN) i
+  és la font dels fons indexats del catàleg, perquè té l'històric des del 2000 i no només des del 2018. Comprovat:
+  per al Vanguard Global Stock (IE00B03HD191) la diferència mediana entre FT i Yahoo és del 0,007 % (2.266 dies).
 - Preus diaris de **Yahoo Finance** (ajustats per dividends). Cada producte té el seu ISIN; el codi de Yahoo s'ha
   comprovat amb el nom que retorna Yahoo. TER: fitxa de justETF de cada ISIN i documents de costos de Vanguard
   (consultats el 19/12/2026). Llista completa a `core/products.py`.
@@ -39,6 +43,12 @@ amb preus històrics reals, com hauria anat i com haurien anat diverses alternat
 | Or | Yahoo `GC=F` | Banc Mundial (Pink Sheet), mitjana mensual |
 | Nasdaq 100 | Yahoo `^NDX` | FRED `NASDAQ100` |
 | EUR/USD | FRED `DEXUSEU` (oficial) | Yahoo `EURUSD=X` |
+
+## Aspecte i watchlist
+Tema fosc inspirat en plataformes de gràfics (fons negre, verd/vermell per a pujades i baixades). A la dreta hi ha
+una **watchlist** amb els principals índexs (S&P 500, Nasdaq 100, Dow Jones, IBEX 35, Euro Stoxx 50, DAX), cripto,
+or, EUR/USD i accions (Apple, Nvidia, Microsoft, Santander, Inditex, Iberdrola): últim preu, variació del dia,
+mini-gràfic d'un mes i gràfic de 1 dia a 5 anys. Es refresca sola cada minut i s'hi poden afegir codis propis.
 
 ## Comissions (core/costs.py)
 | Bròker | Font | Model |
@@ -76,7 +86,8 @@ Les proves comproven les fórmules amb sèries inventades. L'app, en canvi, semp
   costos. Els ETF i fons sí que inclouen dividends i TER.
 - Es tenen en compte les comissions del bròker però no els impostos (IRPF) ni el diferencial de compra-venda.
 - Les tarifes són les publicades el desembre de 2026 i poden canviar.
-- Les dades dels fons indexats a Yahoo comencen el 2018, i les d'alguns ETF el 2014.
+- Les dades d'alguns ETF comencen el 2014 (els fons, gràcies al Financial Times, arriben fins al 2000).
+- La watchlist mostra preus de Yahoo amb uns minuts de retard (no és un feed en temps real de borsa).
 - Les carteres optimitzades (mínima volatilitat, màxim Sharpe, paritat de risc) es calculen amb les dades
   del mateix període: tenen **biaix a posteriori** i no són una predicció.
 - Amb Ethereum a la cartera, el període comença el novembre de 2017 (primera dada a Yahoo).

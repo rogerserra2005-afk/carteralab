@@ -15,11 +15,17 @@ import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
 
+import importlib
+
 from core import costs as C
 from core import data as D
 from core import portfolio as P
 from core import products as PR
 from core import storage as S
+
+# Quan s'actualitza el codi al núvol, Streamlit només recarrega app.py: forcem que també recarregui core/
+for _m in (D, PR, C, P, S):
+    importlib.reload(_m)
 
 APP_NAME = "CarteraLab"
 APP_TAGLINE = "Crea la teva cartera amb productes reals i aprèn per què guanya o perd"
@@ -29,16 +35,17 @@ LOGO_PNG = ASSETS / "logo.png"
 LOGO_ICON = LOGO_PNG if LOGO_PNG.exists() else LOGO_SVG  # al núvol només hi ha l'SVG
 
 st.set_page_config(page_title=APP_NAME, page_icon=str(LOGO_ICON), layout="wide",
-                   initial_sidebar_state="collapsed")
-st.logo(str(LOGO_ICON), size="large")
+                   initial_sidebar_state="expanded")
 
 # --------------------------------------------------------------------------- #
 # Estil
 # --------------------------------------------------------------------------- #
-PALETTE = ["#6C5CE7", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#257de0", "#ec4647"]
-ASSET_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6C5CE7", "#008a17",
-                "#ec4647", "#00a8c6", "#8d8d8d", "#b07d48", "#5f27cd", "#10ac84"]
-GRID = "rgba(128,128,128,0.18)"
+# Colors a l'estil de TradingView (tema fosc)
+UP, DOWN, BLUE, TEXT, MUTED, BORDER, CARD = "#22ab94", "#f23645", "#2962ff", "#d1d4dc", "#787b86", "#2a2e39", "#131722"
+PALETTE = ["#2962ff", "#ff9800", "#22ab94", "#f7c948", "#e040fb", "#00bcd4", "#9598a1", "#f23645"]
+ASSET_COLORS = ["#2962ff", "#ff9800", "#22ab94", "#f7c948", "#e040fb", "#00bcd4", "#7e57c2",
+                "#f23645", "#26c6da", "#9598a1", "#b07d48", "#5c6bc0", "#66bb6a"]
+GRID = "rgba(255,255,255,0.06)"
 USER = "La teva cartera"
 MINE = "La meva variant"
 EUR = "€"
@@ -46,9 +53,9 @@ EUR = "€"
 VICON = {USER: "👤", "Sense cripto": "🙅", "10% en cripto": "🌱", "20% en cripto": "🚀",
          "Equiponderada": "⚖️", "Paritat de risc": "🧘", "Mínima volatilitat": "🛡️",
          "Màxim Sharpe": "🎯", MINE: "🎛️"}
-VCOLOR = {USER: "#6C5CE7", "Sense cripto": "#8d99ae", "10% en cripto": "#52b788",
-          "20% en cripto": "#f4a261", "Equiponderada": "#e76f9a", "Paritat de risc": "#4ea8de",
-          "Mínima volatilitat": "#2a9d8f", "Màxim Sharpe": "#e9b949", MINE: "#ef476f"}
+VCOLOR = {USER: "#2962ff", "Sense cripto": "#9598a1", "10% en cripto": "#66bb6a",
+          "20% en cripto": "#ff9800", "Equiponderada": "#e040fb", "Paritat de risc": "#00bcd4",
+          "Mínima volatilitat": "#22ab94", "Màxim Sharpe": "#f7c948", MINE: "#f23645"}
 
 # Plantilles amb productes reals (el % es pot canviar després)
 TEMPLATES = {
@@ -64,27 +71,35 @@ STEPS = ["1 · 👤 Perfil", "2 · 🧺 Cartera", "3 · 📊 Resultats", "4 · �
 REB = {"Mai": None, "Mensual": "M", "Trimestral": "Q", "Anual": "Y"}
 
 st.html("""<style>
-.block-container {padding-top: 4rem; max-width: 1400px;}
-[data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 700;}
-.hero {display: flex; align-items: center; gap: .9rem;}
-.hero img {width: 52px; height: 52px; flex: none;}
-.hero h1 {font-size: 2.4rem; margin: 0; padding: 0;}
-.hero p {font-size: 1.1rem; opacity: .75; margin-top: .2rem;}
+.block-container {padding-top: 2.2rem; max-width: 1500px;}
+[data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 600; letter-spacing: -.02em;}
+[data-testid="stMetric"] {background: #0b0d12;}
+h1, h2, h3, h4, h5 {letter-spacing: -.01em; font-weight: 600 !important;}
+.topbar img {width: 46px; height: 46px; display: block;}
 .podium {text-align: center; font-size: 2.4rem; line-height: 1;}
-.big {font-size: 1.4rem; font-weight: 700;}
-.muted {opacity: .65; font-size: .9rem;}
-.prod {font-size: .85rem; opacity: .75; margin-top: -.6rem;}
+.big {font-size: 1.35rem; font-weight: 600;}
+.muted {color: #787b86; font-size: .9rem;}
+.prod {font-size: .85rem; color: #787b86; margin-top: -.6rem;}
+/* Watchlist a la dreta, com a TradingView */
+[data-testid="stAppViewContainer"] {flex-direction: row-reverse;}
+[data-testid="stSidebar"] {border-left: 1px solid #2a2e39; border-right: none; background: #000;}
+[data-testid="stSidebar"] [data-testid="stDataFrame"] {font-size: .85rem;}
+[data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top: .5rem;}
+.wl-head {font-size: .78rem; color: #787b86; letter-spacing: .06em; text-transform: uppercase; margin: .4rem 0 0;}
+.wl-price {font-size: 2rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.1;}
+.up {color: #22ab94;} .down {color: #f23645;}
 </style>""")
 
 pio.templates["carteralab"] = go.layout.Template(layout=dict(
-    font=dict(size=14, color="#31333f"), separators=",.", hovermode="x unified",
+    font=dict(size=14, color=TEXT), separators=",.", hovermode="x unified",
     plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", margin=dict(l=10, r=20, t=30, b=10),
-    hoverlabel=dict(bgcolor="white", font_size=13, bordercolor="#ddd"),
-    xaxis=dict(showgrid=False, showline=False, zeroline=False, hoverformat="%d/%m/%Y", ticks=""),
-    yaxis=dict(showgrid=True, gridcolor="rgba(128,128,128,0.15)", zeroline=False, showline=False),
-    legend=dict(font=dict(size=13), bgcolor="rgba(0,0,0,0)"),
-    colorway=["#6C5CE7", "#f4a261", "#2a9d8f", "#e9c46a", "#e76f9a", "#4ea8de", "#8d99ae", "#ef476f"]))
-pio.templates.default = "plotly_white+carteralab"
+    hoverlabel=dict(bgcolor=CARD, font_size=13, font_color=TEXT, bordercolor=BORDER),
+    xaxis=dict(showgrid=False, showline=False, zeroline=False, hoverformat="%d/%m/%Y", ticks="",
+               tickfont=dict(color=MUTED)),
+    yaxis=dict(showgrid=True, gridcolor=GRID, zeroline=False, showline=False, tickfont=dict(color=MUTED)),
+    legend=dict(font=dict(size=13, color=TEXT), bgcolor="rgba(0,0,0,0)"),
+    colorway=PALETTE))
+pio.templates.default = "plotly_dark+carteralab"
 
 MESOS = ["gen.", "febr.", "març", "abr.", "maig", "juny", "jul.", "ag.", "set.", "oct.", "nov.", "des."]
 
@@ -151,6 +166,15 @@ def short(pid: str) -> str:
     for cut in (" UCITS ETF", " Index Fund", " Stock Index", " (compra directa)"):
         n = n.split(cut)[0]
     return f"{zone_icon(pid)} {n}"
+
+
+def src_name(pid: str) -> str:
+    p = prod(pid)
+    if p["market"] == "CASH":
+        return "—"
+    if p.get("ft") and (p.get("prefer") == "ft" or not p.get("yahoo")):
+        return f"Financial Times ({p.get('ft_symbol')})" + (f" · reserva Yahoo ({p['yahoo']})" if p.get("yahoo") else "")
+    return f"Yahoo Finance ({p['yahoo']})"
 
 
 def prod_line(pid: str) -> str:
@@ -262,7 +286,7 @@ def catalog_for(keys) -> dict:
 @st.cache_data(ttl=12 * 3600, show_spinner="⏳ Descarregant preus reals de Yahoo Finance…")
 def get_data(keys: tuple[str, ...], cat: dict) -> D.MarketData:
     md = D.load_market_data(list(keys), "EUR", custom=cat, verify=False)
-    falten = [cat[k]["name"] for k in keys if cat[k]["yahoo"] and k not in md.prices.columns]
+    falten = [cat[k]["name"] for k in keys if D.has_prices(cat[k]) and k not in md.prices.columns]
     if falten:  # una excepció no es desa a la memòria cau: el proper intent torna a provar
         raise MissingData(", ".join(falten))
     return md
@@ -286,7 +310,12 @@ def get_verification(keys: tuple[str, ...], cat: dict) -> tuple[list[dict], pd.D
                 rows.append({"Producte": p["name"], "Índex": PR.PRODUCTS[ref]["name"],
                              "Mesos": len(common), "Correlació mensual": float(a[common].corr(b[common])),
                              "Rend. anual producte": ga, "Rend. anual índex (sense dividends)": gb})
-    return md.checks, pd.DataFrame(rows)
+    checks = list(md.checks)
+    for k in keys:  # fons: Financial Times contra Yahoo Finance
+        c = D.cross_check(cat[k])
+        if c:
+            checks = [x for x in checks if x.get("Actiu") != c["Actiu"]] + [c]
+    return checks, pd.DataFrame(rows)
 
 
 def load(keys: list[str], retry_key: str = "") -> D.MarketData | None:
@@ -294,7 +323,7 @@ def load(keys: list[str], retry_key: str = "") -> D.MarketData | None:
     try:
         return get_data(tuple(keys), catalog_for(keys))
     except MissingData as e:
-        st.error(f"Ara mateix Yahoo Finance no ens dona les dades de **{e}**. Sol passar quan el servei rep "
+        st.error(f"Ara mateix ni Yahoo Finance ni el Financial Times ens donen les dades de **{e}**. Sol passar quan el servei rep "
                  "massa peticions: espera un minut i torna-ho a provar, o treu aquest actiu.", icon="📡")
     except Exception as e:  # noqa: BLE001
         st.error(f"No s'han pogut descarregar les dades ({e}). Torna-ho a provar d'aquí a un moment.", icon="📡")
@@ -302,9 +331,30 @@ def load(keys: list[str], retry_key: str = "") -> D.MarketData | None:
     return None
 
 
-@st.cache_data(ttl=3600, show_spinner="🔎 Buscant a Yahoo Finance…")
-def search(q: str) -> list[dict]:
-    return D.search_yahoo(q)
+@st.cache_data(ttl=3600, show_spinner="🔎 Buscant a Yahoo Finance i al Financial Times…")
+def search(q: str) -> tuple[list[dict], list[str]]:
+    """Cerca a les dues fonts. Retorna (resultats, avisos)."""
+    from concurrent.futures import ThreadPoolExecutor
+    out, warn = [], []
+    try:
+        out += [{**r, "source": "Yahoo Finance"} for r in D.search_yahoo(q)]
+    except Exception as e:  # noqa: BLE001
+        warn.append(f"Yahoo Finance no respon ({str(e)[:60]})")
+    try:
+        ft = D.ft_search(q)[:6]
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            ccys = list(pool.map(lambda r: _safe(D.ft_currency, r["symbol"], r["kind"]), ft))
+        out += [{**r, "ccy": c} for r, c in zip(ft, ccys)]
+    except Exception as e:  # noqa: BLE001
+        warn.append(f"el Financial Times no respon ({str(e)[:60]})")
+    return [r for r in out if r.get("ccy") in ("EUR", "USD")], warn
+
+
+def _safe(f, *a):
+    try:
+        return f(*a)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def persist() -> None:
@@ -327,11 +377,12 @@ def nav(i: int) -> None:
 # Capçalera i passos
 # --------------------------------------------------------------------------- #
 logo_b64 = base64.b64encode(LOGO_SVG.read_bytes()).decode()
-st.html(f"<div class='hero'><img src='data:image/svg+xml;base64,{logo_b64}' alt=''>"
-        f"<div><h1>{APP_NAME}</h1><p>{APP_TAGLINE}</p></div></div>")
+h_logo, h_nav = st.columns([1, 14], vertical_alignment="center")
+h_logo.html(f"<div class='topbar'><img src='data:image/svg+xml;base64,{logo_b64}' alt='{APP_NAME}' "
+            f"title='{APP_NAME}'></div>")
 ss.setdefault("step_w", ss.step)
-step = st.segmented_control("Pas", STEPS, key="step_w", required=True, label_visibility="collapsed",
-                            width="stretch")
+step = h_nav.segmented_control("Pas", STEPS, key="step_w", required=True, label_visibility="collapsed",
+                               width="stretch")
 ss.step = step
 STEP = STEPS.index(step)
 if ss.get("_last_step", STEP) != STEP:  # en canviar de pantalla, torna a dalt de tot
@@ -340,6 +391,136 @@ if ss.get("_last_step", STEP) != STEP:  # en canviar de pantalla, torna a dalt d
 ss._last_step = STEP
 if msg := ss.pop("msg", None):
     st.toast(msg, icon="✅" if msg.startswith(("Afegit", "Desat", "Carregat")) else "ℹ️")
+
+# --------------------------------------------------------------------------- #
+# Watchlist (a la dreta): índexs, cripto, matèries primeres i accions en directe
+# --------------------------------------------------------------------------- #
+WATCH = {
+    "Índexs": [("^GSPC", "S&P 500"), ("^NDX", "Nasdaq 100"), ("^DJI", "Dow Jones"), ("^IBEX", "IBEX 35"),
+               ("^STOXX50E", "Euro Stoxx 50"), ("^GDAXI", "DAX")],
+    "Cripto, or i divises": [("BTC-EUR", "Bitcoin"), ("ETH-EUR", "Ethereum"), ("GC=F", "Or"),
+                             ("EURUSD=X", "EUR/USD")],
+    "Accions": [("AAPL", "Apple"), ("NVDA", "Nvidia"), ("MSFT", "Microsoft"), ("SAN.MC", "Santander"),
+                ("ITX.MC", "Inditex"), ("IBE.MC", "Iberdrola")],
+}
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def watch_quotes(tickers: tuple[str, ...]) -> tuple[pd.DataFrame, pd.DataFrame, pd.Timestamp]:
+    """Preus diaris d'un mes (per al canvi i l'evolució) i intradia d'avui (per a l'últim preu), d'una sola
+    petició cadascun. Yahoo dona els preus amb uns minuts de retard."""
+    import yfinance as yf
+    daily = yf.download(list(tickers), period="1mo", interval="1d", auto_adjust=False, progress=False,
+                        threads=True, group_by="column")["Close"]
+    intra = yf.download(list(tickers), period="1d", interval="5m", auto_adjust=False, progress=False,
+                        threads=True, group_by="column")["Close"]
+    return daily, intra, pd.Timestamp.now(tz="Europe/Madrid")
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def watch_history(ticker: str, period: str, interval: str) -> pd.Series:
+    import yfinance as yf
+    df = yf.download(ticker, period=period, interval=interval, auto_adjust=False, progress=False, threads=False)
+    c = df["Close"]
+    return (c.iloc[:, 0] if isinstance(c, pd.DataFrame) else c).dropna()
+
+
+def fmt_price(x: float) -> str:
+    d = 4 if abs(x) < 10 else 2
+    return f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+@st.fragment(run_every="60s")
+def watchlist() -> None:
+    extra = ss.profile.setdefault("watch_extra", [])
+    groups = {**WATCH, **({"Afegits per tu": [(t, t) for t in extra]} if extra else {})}
+    names = {t: n for g in groups.values() for t, n in g}
+    tickers = tuple(names)
+    st.markdown("**Watchlist**")
+    try:
+        daily, intra, when = watch_quotes(tickers)
+    except Exception as e:  # noqa: BLE001
+        st.caption(f"📡 Yahoo Finance no respon ara mateix ({str(e)[:80]}). Es tornarà a provar en un minut.")
+        return
+    rows = []
+    for g, items in groups.items():
+        for t, n in items:
+            d = daily[t].dropna() if t in daily else pd.Series(dtype=float)
+            if len(d) < 2:
+                continue
+            i = intra[t].dropna() if t in intra else pd.Series(dtype=float)
+            last = float(i.iloc[-1]) if len(i) else float(d.iloc[-1])
+            prev = float(d.iloc[-2]) if len(i) and i.index[-1].date() == d.index[-1].date() else float(d.iloc[-1])
+            if not len(i):
+                prev = float(d.iloc[-2])
+            rows.append({"Grup": g, "Símbol": n, "Últim": last, "Canvi": last / prev - 1,
+                         "1 mes": d.tolist()[-22:], "_t": t})
+    if not rows:
+        st.caption("Sense dades ara mateix.")
+        return
+    df = pd.DataFrame(rows)
+    for g in groups:
+        part = df[df["Grup"] == g]
+        if part.empty:
+            continue
+        st.html(f"<div class='wl-head'>{g}</div>")
+        view = part[["Símbol", "Últim", "Canvi", "1 mes"]].reset_index(drop=True)
+        styled = view.style.format({"Últim": fmt_price, "Canvi": lambda v: f"{v:+.2%}".replace(".", ",")}) \
+            .map(lambda v: f"color: {UP if v >= 0 else DOWN}", subset=["Canvi"])
+        st.dataframe(styled, hide_index=True, width="stretch", key=f"wl_{g}",
+                     column_config={"1 mes": st.column_config.LineChartColumn("1 mes", width="small"),
+                                    "Símbol": st.column_config.TextColumn(width="small"),
+                                    "Últim": st.column_config.TextColumn(width="small"),
+                                    "Canvi": st.column_config.TextColumn(width="small")})
+    st.caption(f"Actualitzat a les {when:%H:%M} · Yahoo Finance, amb uns minuts de retard · es refresca cada minut.")
+    opts = list(df["_t"])
+    ss.setdefault("wl_sel", "^IBEX" if "^IBEX" in opts else opts[0])
+    t = st.selectbox("Gràfic de", opts, key="wl_sel", format_func=lambda x: names[x])
+    r = df[df["_t"] == t]
+    if r.empty:
+        return
+    r = r.iloc[0]
+    st.markdown(f"#### {names[t]} <span class='muted'>{t}</span>", unsafe_allow_html=True)
+    cls = "up" if r["Canvi"] >= 0 else "down"
+    st.html(f"<div class='wl-price'>{fmt_price(r['Últim'])} <span class='{cls}' style='font-size:1rem'>"
+            f"{pct(r['Canvi'], 2)}</span></div>")
+    rng = st.segmented_control("Període", ["1D", "5D", "1M", "1A", "5A"], default="1M", key="wl_rng",
+                               label_visibility="collapsed", width="stretch")
+    period, interval = {"1D": ("1d", "5m"), "5D": ("5d", "30m"), "1M": ("1mo", "1d"), "1A": ("1y", "1d"),
+                        "5A": ("5y", "1wk")}[rng or "1M"]
+    try:
+        h = watch_history(t, period, interval)
+    except Exception:  # noqa: BLE001
+        h = pd.Series(dtype=float)
+    if len(h) > 1:
+        up = h.iloc[-1] >= h.iloc[0]
+        col = UP if up else DOWN
+        fig = go.Figure(go.Scatter(x=h.index, y=h.values, mode="lines", line=dict(color=col, width=2),
+                                   fill="tozeroy", fillcolor=("rgba(34,171,148,0.12)" if up else "rgba(242,54,69,0.12)"),
+                                   hovertemplate="%{y:,.2f}<extra></extra>"))
+        fig.update_layout(height=220, margin=dict(l=0, r=0, t=5, b=0), showlegend=False, hovermode="x unified")
+        fig.update_yaxes(range=[h.min() * 0.995, h.max() * 1.005], side="right", tickformat=",.0f" if h.max() > 100 else ",.2f")
+        fig.update_xaxes(showgrid=False)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="wl_chart")
+        st.caption(f"{rng}: {'+' if up else ''}{(h.iloc[-1] / h.iloc[0] - 1):.2%}".replace(".", ","))
+    with st.popover("➕ Afegir a la watchlist", width="stretch"):
+        new = st.text_input("Codi de Yahoo Finance", placeholder="p. ex. TSLA, REP.MC, VWCE.DE", key="wl_new")
+        if st.button("Afegir", key="wl_add", type="primary") and new.strip():
+            t2 = new.strip().upper()
+            if t2 not in tickers:
+                extra.append(t2)
+                persist()
+            st.rerun(scope="fragment")
+        if extra:
+            drop = st.selectbox("Treure", extra, index=None, key="wl_drop", placeholder="Tria'n un per treure'l")
+            if drop and st.button("Treure", key="wl_rm"):
+                extra.remove(drop)
+                persist()
+                st.rerun(scope="fragment")
+
+
+with st.sidebar:
+    watchlist()
 
 broker = C.BROKERS[ss.profile["broker"]]
 initial = float(ss.profile["initial"])
@@ -433,32 +614,38 @@ if STEP == 1:
             cat = st.segmented_control("Categoria", list(PR.CATEGORIES) + ["🔎 Cerca"], default="📈 Renda variable",
                                        key="add_cat", required=True, label_visibility="collapsed")
             if cat == "🔎 Cerca":
-                q = st.text_input("Busca una acció, ETF o fons pel nom o el codi", key="search_q",
-                                  placeholder="p. ex. Santander, Apple, Inditex, VWCE")
+                q = st.text_input("Busca una acció, ETF o fons pel nom, el codi o l'ISIN", key="search_q",
+                                  placeholder="p. ex. Santander, Apple, VWCE, IE00B03HD191")
+                st.caption("Busca a **Yahoo Finance** i al **Financial Times**: si un valor no és a Yahoo (molts "
+                           "fons d'inversió, per exemple), el trobaràs pel seu ISIN al Financial Times.")
                 if q.strip():
-                    try:
-                        res = [r for r in search(q.strip()) if r["ccy"] in ("EUR", "USD")]
-                    except Exception as e:  # noqa: BLE001
-                        res, _ = [], st.error(f"La cerca de Yahoo Finance no respon ({e}).")
+                    res, warn = search(q.strip())
+                    for w in warn:
+                        st.caption(f"⚠️ {w}")
                     if res:
                         pick = st.radio("Resultats", range(len(res)), key="search_pick",
                                         format_func=lambda i: f"{res[i]['name']} · {res[i]['symbol']} · "
-                                                              f"{res[i]['exchange']} · {res[i]['ccy']}")
-                        r = res[pick]
+                                                              f"{res[i]['kind']} · {res[i]['ccy']} · "
+                                                              f"{'Yahoo' if res[i]['source'].startswith('Yahoo') else 'FT'}")
+                        r = res[min(pick, len(res) - 1)]
                         kind = st.selectbox("És…", list(PR.CATEGORIES)[:3], key="search_type",
                                             help="Serveix per a les variants (p. ex. «sense cripto»).")
 
                         def add_found(r=r, kind=kind):
-                            pid = f"X:{r['symbol']}"
-                            ss.custom[pid] = dict(name=r["name"], manager="—", isin="—", yahoo=r["symbol"],
-                                                  market=r["market"], ter=None, cat=kind,
-                                                  zone="🔎 Altres", kind=r["kind"], ccy=r["ccy"], policy="—",
-                                                  ref=None, ter_src=None,
-                                                  desc=f"{r['kind']} afegit per tu · {r['symbol']} ({r['exchange']})")
+                            from_ft = r["source"] == "Financial Times"
+                            pid = f"{'FT' if from_ft else 'X'}:{r['symbol']}"
+                            code = r["symbol"].split(":")[0]
+                            ss.custom[pid] = dict(
+                                name=r["name"], manager="—",
+                                isin=code if from_ft and len(code) == 12 and code[:2].isalpha() else "—",
+                                yahoo=None if from_ft else r["symbol"], ft=r.get("xid"),
+                                ft_symbol=r["symbol"] if from_ft else None, market=r["market"], ter=None, cat=kind,
+                                zone="🔎 Altres", kind=r["kind"], ccy=r["ccy"], policy="—", ref=None, ter_src=None,
+                                desc=f"{r['kind']} afegit per tu · {r['symbol']} ({r['source']})")
                             add_asset(pid)
                         st.button(f"➕ Afegir {r['symbol']}", on_click=add_found, type="primary", width="stretch")
                     else:
-                        st.info("No hi ha resultats en euros o dòlars. Prova amb un altre nom.")
+                        st.info("No hi ha resultats en euros o dòlars. Prova amb un altre nom o amb l'ISIN.")
             else:
                 zones = PR.CATEGORIES[cat]
                 zone = zones[0] if len(zones) == 1 else st.selectbox(
@@ -473,7 +660,7 @@ if STEP == 1:
                                "(abans que existissin els ETF) sense costos ni dividends.")
                 if p["market"] == "FUND":
                     st.caption("ℹ️ Fons indexat: es compra a comercialitzadors com MyInvestor (sense comissió de "
-                               "compra). Les dades de Yahoo comencen el 2018.")
+                               "compra). Preus del Financial Times (des del 2000 en la majoria) contrastats amb Yahoo.")
                 if p.get("ter_src"):
                     st.caption(f"[Fitxa i TER del producte]({p['ter_src']})")
                 st.button("➕ Afegir a la cartera", on_click=add_asset, args=(pid,), type="primary", width="stretch")
@@ -498,13 +685,13 @@ if STEP == 1:
             pos = {k: v for k, v in ss.port.items() if v > 0}
             colors = {k: ASSET_COLORS[i % len(ASSET_COLORS)] for i, k in enumerate(ss.port)}
             fig = go.Figure(go.Pie(labels=[short(k) for k in pos], values=list(pos.values()), hole=0.62,
-                                   marker=dict(colors=[colors[k] for k in pos], line=dict(color="white", width=2)),
+                                   marker=dict(colors=[colors[k] for k in pos], line=dict(color="#000", width=2)),
                                    textinfo="percent", sort=False, hovertemplate="%{label}: %{percent}<extra></extra>"))
             fig.update_layout(height=380, margin=dict(l=0, r=0, t=10, b=0), showlegend=True,
                               legend=dict(font=dict(size=12), orientation="h", y=-0.05, x=0.5, xanchor="center",
                                           yanchor="top"),
                               annotations=[dict(text="<b>100%</b>", x=0.5, y=0.5, showarrow=False,
-                                                font=dict(size=28, color="#00b894"))])
+                                                font=dict(size=28, color=UP))])
             st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
             if total != 100 and total > 0:
                 st.caption(f"ℹ️ Has posat {total} % en total: cada pes es reescala automàticament perquè sumin "
@@ -761,9 +948,9 @@ if STEP == 2:
             a, b = pd.Timestamp(a), pd.Timestamp(b)
             if b < x0 or a > x1:
                 continue
-            fig.add_vrect(x0=max(a, x0), x1=min(b, x1), fillcolor="#ec4647", opacity=0.07, line_width=0,
+            fig.add_vrect(x0=max(a, x0), x1=min(b, x1), fillcolor=DOWN, opacity=0.07, line_width=0,
                           annotation_text=txt, annotation_position="top left",
-                          annotation_font=dict(size=12, color="#c0392b"))
+                          annotation_font=dict(size=12, color=DOWN))
 
     def spread_labels(values: list[float], gap: float) -> list[float]:
         order = np.argsort(values)
@@ -784,7 +971,7 @@ if STEP == 2:
         if best_alt and series[best_alt].iloc[-1] > fin:
             extra = f" · amb {VICON.get(best_alt, '✨')} {best_alt} n'hauries tingut {money(series[best_alt].iloc[-1])}"
         chart_title(f"La teva cartera hauria passat de {money(initial)} a {money(fin)}{extra}",
-                    "Cada línia és quants diners tindries cada dia, ja descomptades les comissions. La gruixuda lila "
+                    "Cada línia és quants diners tindries cada dia, ja descomptades les comissions. La gruixuda blava "
                     "és la teva; les zones vermelles són les grans crisis del període.")
         log = st.toggle("Escala logarítmica", value=False)
         fig = go.Figure()
@@ -825,7 +1012,7 @@ if STEP == 2:
             if not any(vals):
                 continue
             fig.add_bar(y=[vname(n) for n in vs], x=vals, name=short(k), orientation="h",
-                        marker=dict(color=asset_color.get(k, "#8d8d8d"), line=dict(width=1, color="white")),
+                        marker=dict(color=asset_color.get(k, "#8d8d8d"), line=dict(width=1, color="#000")),
                         text=[f"{x:.0%}" if x >= 0.06 else "" for x in vals], textposition="inside",
                         insidetextanchor="middle", textfont=dict(color="white", size=13),
                         hovertemplate="%{x:.1%}<extra>" + names[k] + "</extra>")
@@ -839,7 +1026,7 @@ if STEP == 2:
         st.plotly_chart(fig, width="stretch")
         sel = st.selectbox("Detall de la cartera", list(series), format_func=vname)
         det = pd.DataFrame([{"%": w, "Producte": prod(k)["name"], "Gestora": prod(k)["manager"],
-                             "ISIN": prod(k)["isin"], "Codi Yahoo": prod(k)["yahoo"] or "—",
+                             "ISIN": prod(k)["isin"], "Font de preus": src_name(k),
                              "Borsa": PR.MARKET_NAME.get(prod(k)["market"], prod(k)["market"]),
                              "TER": (prod(k)["ter"] / 100 if prod(k).get("ter") is not None else np.nan)}
                             for k, w in sorted(vw[sel].items(), key=lambda x: -x[1])])
@@ -908,10 +1095,10 @@ if STEP == 2:
             fig.add_scatter(x=dd_c.index, y=dd_c.values, name=vname(comp), mode="lines",
                             line=dict(color=color[comp], width=2), hovertemplate="%{y:.1%}")
         fig.add_scatter(x=dd_user.index, y=dd_user.values, name=vname(USER), mode="lines", fill="tozeroy",
-                        line=dict(color=color[USER], width=2.5), fillcolor="rgba(236,70,71,0.18)", hovertemplate="%{y:.1%}")
+                        line=dict(color=color[USER], width=2.5), fillcolor="rgba(242,54,69,0.15)", hovertemplate="%{y:.1%}")
         fig.add_annotation(x=trough, y=dd_user.min(), text=f"Pitjor moment: <b>{dd_user.min():.0%}</b><br>{trough:%m/%Y}",
-                           showarrow=True, arrowhead=2, ax=50, ay=30, font=dict(size=13, color="#c0392b"),
-                           bgcolor="rgba(255,255,255,0.85)")
+                           showarrow=True, arrowhead=2, ax=50, ay=30, font=dict(size=13, color=DOWN),
+                           bgcolor="rgba(19,23,34,0.9)")
         fig.update_layout(height=420, legend=dict(orientation="h", y=1.08, x=0, yanchor="bottom"))
         fig.update_yaxes(tickformat=".0%", title="Pèrdua des del màxim")
         st.plotly_chart(fig, width="stretch")
@@ -932,7 +1119,7 @@ if STEP == 2:
         lim = float(np.nanpercentile(np.abs(ydf.values), 95)) or 0.1
         fig = go.Figure(go.Heatmap(
             z=ydf.values, x=cols_lbl, y=[vname(n) for n in ydf.index], zmin=-lim, zmax=lim, zmid=0,
-            colorscale=[[0, "#d64545"], [0.5, "#f7f7f7"], [1, "#2a9d55"]], showscale=False,
+            colorscale=[[0, DOWN], [0.5, "#1e222d"], [1, UP]], showscale=False,
             text=[[f"{v:+.0%}" if pd.notna(v) else "" for v in row] for row in ydf.values],
             texttemplate="%{text}", textfont=dict(size=13), xgap=3, ygap=3,
             hovertemplate="%{y} · %{x}: %{z:.1%}<extra></extra>"))
@@ -962,7 +1149,7 @@ if STEP == 2:
             xv, yv = pts[n]
             me = n == USER
             fig.add_scatter(x=[xv], y=[yv], mode="markers", name=vname(n), showlegend=False,
-                            marker=dict(size=24 if me else 15, color=color[n], line=dict(width=2.5, color="white")),
+                            marker=dict(size=24 if me else 15, color=color[n], line=dict(width=2.5, color="#000")),
                             hovertemplate=f"{n}<br>Risc: %{{x:.1%}}<br>Rendiment mitjà: %{{y:.1%}}<extra></extra>")
         offsets = [(70, -45), (70, 45), (-80, -40), (-80, 45), (110, -80), (110, 80), (-120, -80), (-120, 80), (0, -95)]
         for i, n in enumerate(sorted(pts, key=lambda k: pts[k][1], reverse=True)):
@@ -971,7 +1158,7 @@ if STEP == 2:
                                arrowcolor=color[n], arrowwidth=1.5, standoff=8,
                                text=f"<b>{vname(n)}</b>" if n == USER else vname(n),
                                font=dict(size=14 if n == USER else 12, color=color[n]),
-                               bgcolor="rgba(255,255,255,0.85)", borderpad=2)
+                               bgcolor="rgba(19,23,34,0.9)", borderpad=2)
         fig.update_layout(height=520, hovermode="closest", margin=dict(r=40))
         fig.update_xaxes(title="Risc: volatilitat anual →", tickformat=".0%", showgrid=True, gridcolor=GRID)
         fig.update_yaxes(title="Rendiment mitjà anual →", tickformat=".0%")
@@ -989,7 +1176,7 @@ if STEP == 2:
                         "poc relacionats (blau) redueix el risc.")
             fig = go.Figure(go.Heatmap(
                 z=z[1:, :-1], x=sh[:-1], y=sh[1:], zmin=-1, zmax=1, zmid=0,
-                colorscale=[[0, "#257de0"], [0.5, "#f7f7f7"], [1, "#d64545"]], showscale=False, xgap=3, ygap=3,
+                colorscale=[[0, BLUE], [0.5, "#1e222d"], [1, DOWN]], showscale=False, xgap=3, ygap=3,
                 text=[[f"{v:.2f}".replace(".", ",") if pd.notna(v) else "" for v in row] for row in z[1:, :-1]],
                 texttemplate="%{text}", textfont=dict(size=14), hovertemplate="%{y} i %{x}: %{z:.2f}<extra></extra>"))
             fig.update_layout(height=120 + 60 * (len(cc) - 1), hovermode="closest")
@@ -1019,25 +1206,26 @@ if STEP == 2:
 
     with tabs[8]:
         st.markdown("##### D'on surten les dades i com es poden comprovar")
-        src = pd.DataFrame([{"Producte": prod(k)["name"], "ISIN": prod(k)["isin"], "Codi Yahoo": prod(k)["yahoo"] or "—",
+        src = pd.DataFrame([{"Producte": prod(k)["name"], "ISIN": prod(k)["isin"], "Font de preus": src_name(k),
                              "Primera dada": md.raw[k].index[0].date() if k in md.raw else "—",
                              "Última dada": md.raw[k].index[-1].date() if k in md.raw else "—",
                              "Fitxa (TER)": prod(k).get("ter_src") or ""} for k in prices.columns])
         st.dataframe(src, width="stretch", hide_index=True,
                      column_config={"Fitxa (TER)": st.column_config.LinkColumn(display_text="obrir")})
-        st.caption("Preus de tancament diaris de Yahoo Finance, ajustats per dividends (auto_adjust). Els productes "
-                   "en dòlars es passen a euros amb el tipus de canvi oficial de la Fed (FRED DEXUSEU).")
-        if st.toggle("🔍 Contrastar amb fonts independents (FRED, Banc d'Espanya, BCE, Banc Mundial)",
+        st.caption("Preus de tancament diaris de Yahoo Finance (ajustats per dividends) o, per als fons i els valors "
+                   "que no són a Yahoo, del Financial Times (markets.ft.com). Els productes en dòlars es passen a euros amb el tipus de canvi oficial de la Fed (FRED DEXUSEU).")
+        if st.toggle("🔍 Contrastar amb fonts independents (FRED, Banc d'Espanya, BCE, Banc Mundial, Financial Times)",
                      help="Tarda uns segons: descarrega els índexs de referència d'una segona font."):
             refs = [prod(k).get("ref") for k in prices.columns if prod(k).get("ref")]
             vkeys = list(dict.fromkeys([k for k in prices.columns if prod(k).get("check")] + refs +
+                                       [k for k in prices.columns if prod(k).get("ft") and prod(k).get("yahoo")] +
                                        [k for k in prices.columns if prod(k).get("ref")]))
             if vkeys:
                 checks, track = get_verification(tuple(vkeys), catalog_for(vkeys))
                 icon = {"coincideix": "✅", "diferències petites": "🟡", "revisar": "🔴"}
                 chk = pd.DataFrame(checks)
                 if not chk.empty:
-                    st.markdown("**1. Índexs i cripto: Yahoo contra una segona font (mes a mes)**")
+                    st.markdown("**1. Cada sèrie contra una segona font (mes a mes)**")
                     ccols = st.columns(min(len(chk), 4))
                     for i, r in chk.iterrows():
                         with ccols[i % len(ccols)].container(border=True):
@@ -1054,7 +1242,7 @@ if STEP == 2:
                     st.caption("Una correlació propera a 1 vol dir que el producte reprodueix l'índex. El producte "
                                "rendeix una mica més perquè inclou els dividends (l'índex de preus no) menys el TER.")
             else:
-                st.info("Cap dels productes de la cartera té un índex amb segona font gratuïta (Món, Europa, "
+                st.info("Cap dels productes de la cartera té una segona font gratuïta (ETF de Món, Europa, "
                         "Emergents i bons). Es poden comprovar a la fitxa de cada producte.")
         st.download_button("⬇️ Descarregar preus (CSV)", prices.to_csv().encode(),
                            file_name=f"preus_{prices.index[0].date()}_{prices.index[-1].date()}.csv", mime="text/csv")
@@ -1105,7 +1293,7 @@ if STEP == 3:
     contrib = P.contributions(prices, weights)
     tot = contrib.sum()
     fig = go.Figure(go.Bar(x=contrib.values, y=[short(k) for k in contrib.index], orientation="h",
-                           marker_color=["#2a9d55" if v >= 0 else "#d64545" for v in contrib.values],
+                           marker_color=[UP if v >= 0 else DOWN for v in contrib.values],
                            text=[f"{v:+.1%}".replace(".", ",") for v in contrib.values], textposition="outside",
                            hovertemplate="%{y}: %{x:.1%}<extra></extra>"))
     fig.update_layout(height=80 + 45 * len(contrib), hovermode="closest", showlegend=False, margin=dict(t=10, r=60))
@@ -1341,8 +1529,8 @@ for i, p in enumerate(saved):
                   delta_arrow="off", border=True)
         m3.metric("Pitjor caiguda", pct(P.drawdown(s).min()), delta_color="off", border=True)
         m4.metric("Comissions pagades", money2(sum(c.values())), border=True)
-        fig = go.Figure(go.Scatter(x=s.index, y=s.values, mode="lines", line=dict(color="#6C5CE7", width=3),
-                                   fill="tozeroy", fillcolor="rgba(108,92,231,0.08)", hovertemplate="%{y:,.0f} €"))
+        fig = go.Figure(go.Scatter(x=s.index, y=s.values, mode="lines", line=dict(color=BLUE, width=2.5),
+                                   fill="tozeroy", fillcolor="rgba(41,98,255,0.12)", hovertemplate="%{y:,.0f} €"))
         fig.add_hline(y=float(p.get("initial", 10000)), line_dash="dot", line_color="#888")
         fig.update_layout(height=220, margin=dict(t=10, b=10), showlegend=False)
         fig.update_yaxes(range=[s.min() * 0.97, s.max() * 1.03], ticksuffix=" €", tickformat=",.0f")
