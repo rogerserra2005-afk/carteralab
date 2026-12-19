@@ -1,24 +1,28 @@
-"""CarteraLab: comparador de carteres amb dades històriques reals.
+"""CarteraLab: crea carteres amb productes reals, compara-les amb dades històriques reals i treu conclusions.
 
 Executa:  streamlit run app.py
-(La versió anterior de la interfície és a app_old.py.)
+Pas a pas: 1 Perfil → 2 Cartera → 3 Resultats → 4 Conclusions → 5 Les meves carteres.
 """
 from __future__ import annotations
 
 import base64
+from datetime import date
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.io as pio
 import streamlit as st
 
+from core import costs as C
 from core import data as D
 from core import portfolio as P
+from core import products as PR
+from core import storage as S
 
-# Nom de l'app: canvia'l només aquí
 APP_NAME = "CarteraLab"
-APP_TAGLINE = "Compara la teva cartera amb dades reals"
+APP_TAGLINE = "Crea la teva cartera amb productes reals i aprèn per què guanya o perd"
 ASSETS = Path(__file__).parent / "assets"
 LOGO_SVG = ASSETS / "logo.svg"
 LOGO_PNG = ASSETS / "logo.png"
@@ -33,38 +37,44 @@ st.logo(str(LOGO_ICON), size="large")
 # --------------------------------------------------------------------------- #
 PALETTE = ["#6C5CE7", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#257de0", "#ec4647"]
 ASSET_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#6C5CE7", "#008a17",
-                "#ec4647", "#00a8c6", "#8d8d8d", "#b07d48"]
+                "#ec4647", "#00a8c6", "#8d8d8d", "#b07d48", "#5f27cd", "#10ac84"]
 GRID = "rgba(128,128,128,0.18)"
 USER = "La teva cartera"
+MINE = "La meva variant"
+EUR = "€"
 
-ICON = {"SP500": "🇺🇸", "IBEX": "🇪🇸", "BTC": "₿", "ETH": "Ξ", "GOLD": "🪙", "NDX": "💻",
-        "SX5E": "🇪🇺", "WORLD": "🌍", "BONDS": "🏛️", "CASH": "💶"}
 VICON = {USER: "👤", "Sense cripto": "🙅", "10% en cripto": "🌱", "20% en cripto": "🚀",
          "Equiponderada": "⚖️", "Paritat de risc": "🧘", "Mínima volatilitat": "🛡️",
-         "Màxim Sharpe": "🎯", "La meva variant": "🎛️"}
+         "Màxim Sharpe": "🎯", MINE: "🎛️"}
+VCOLOR = {USER: "#6C5CE7", "Sense cripto": "#8d99ae", "10% en cripto": "#52b788",
+          "20% en cripto": "#f4a261", "Equiponderada": "#e76f9a", "Paritat de risc": "#4ea8de",
+          "Mínima volatilitat": "#2a9d8f", "Màxim Sharpe": "#e9b949", MINE: "#ef476f"}
 
-PRESETS = {
-    "🧪 Exemple": {"SP500": 50, "IBEX": 20, "BTC": 10, "ETH": 5, "GOLD": 15},
-    "🛡️ Conservadora": {"BONDS": 50, "WORLD": 20, "GOLD": 15, "CASH": 15},
-    "⚖️ Equilibrada": {"SP500": 30, "SX5E": 20, "BONDS": 30, "GOLD": 20},
-    "🔥 Agressiva": {"NDX": 40, "SP500": 30, "IBEX": 10, "BTC": 15, "ETH": 5},
-    "🚀 Cripto 20 %": {"SP500": 40, "IBEX": 20, "GOLD": 20, "BTC": 15, "ETH": 5},
+# Plantilles amb productes reals (el % es pot canviar després)
+TEMPLATES = {
+    "🧪 Exemple": {"SXR8": 50, "LYXIB": 20, "BTC": 10, "ETH": 5, "IGLN": 15},
+    "🛡️ Conservadora": {"IEGA": 50, "EUNL": 20, "IGLN": 15, "CASH": 15},
+    "⚖️ Equilibrada": {"SXR8": 30, "EUN2": 20, "IEGA": 30, "IGLN": 20},
+    "🔥 Agressiva": {"SXRV": 40, "SXR8": 30, "LYXIB": 10, "BTC": 15, "ETH": 5},
+    "🚀 Cripto 20 %": {"SXR8": 40, "LYXIB": 20, "IGLN": 20, "BTC": 15, "ETH": 5},
+    "🐢 Fons indexats": {"F_VGLOBAL": 70, "F_VEM": 10, "F_VEGOV": 20},
 }
+PROFILE_TEMPLATE = {"Conservador": "🛡️ Conservadora", "Moderat": "⚖️ Equilibrada", "Agressiu": "🔥 Agressiva"}
+STEPS = ["1 · 👤 Perfil", "2 · 🧺 Cartera", "3 · 📊 Resultats", "4 · 💡 Conclusions", "5 · 📁 Les meves carteres"]
+REB = {"Mai": None, "Mensual": "M", "Trimestral": "Q", "Anual": "Y"}
 
 st.html("""<style>
 .block-container {padding-top: 4rem; max-width: 1400px;}
-[data-testid="stMetricValue"] {font-size: 2rem; font-weight: 700;}
+[data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 700;}
 .hero {display: flex; align-items: center; gap: .9rem;}
 .hero img {width: 52px; height: 52px; flex: none;}
-.hero h1 {font-size: 2.6rem; margin: 0; padding: 0;}
-.hero p {font-size: 1.15rem; opacity: .75; margin-top: .2rem;}
-.podium {text-align: center; font-size: 2.6rem; line-height: 1;}
-.big {font-size: 1.6rem; font-weight: 700;}
+.hero h1 {font-size: 2.4rem; margin: 0; padding: 0;}
+.hero p {font-size: 1.1rem; opacity: .75; margin-top: .2rem;}
+.podium {text-align: center; font-size: 2.4rem; line-height: 1;}
+.big {font-size: 1.4rem; font-weight: 700;}
 .muted {opacity: .65; font-size: .9rem;}
+.prod {font-size: .85rem; opacity: .75; margin-top: -.6rem;}
 </style>""")
-
-
-import plotly.io as pio
 
 pio.templates["carteralab"] = go.layout.Template(layout=dict(
     font=dict(size=14, color="#31333f"), separators=",.", hovermode="x unified",
@@ -76,204 +86,6 @@ pio.templates["carteralab"] = go.layout.Template(layout=dict(
     colorway=["#6C5CE7", "#f4a261", "#2a9d8f", "#e9c46a", "#e76f9a", "#4ea8de", "#8d99ae", "#ef476f"]))
 pio.templates.default = "plotly_white+carteralab"
 
-# El mateix color per a la mateixa alternativa a tots els gràfics; la teva cartera sempre lila
-VCOLOR = {"La teva cartera": "#6C5CE7", "Sense cripto": "#8d99ae", "10% en cripto": "#52b788",
-          "20% en cripto": "#f4a261", "Equiponderada": "#e76f9a", "Paritat de risc": "#4ea8de",
-          "Mínima volatilitat": "#2a9d8f", "Màxim Sharpe": "#e9b949", "La meva variant": "#ef476f"}
-
-
-def style_fig(fig: go.Figure, pct: bool = False, height: int = 460) -> go.Figure:
-    fig.update_layout(height=height, margin=dict(l=10, r=10, t=20, b=10), hovermode="x unified",
-                      legend=dict(orientation="h", y=-0.15, font=dict(size=13)),
-                      plot_bgcolor="rgba(0,0,0,0)", paper_bgcolor="rgba(0,0,0,0)", font=dict(size=14),
-                      separators=",.")
-    fig.update_xaxes(showgrid=False)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False, tickformat=".0%" if pct else ",.0f")
-    return fig
-
-
-def money(x: float, ccy: str) -> str:
-    return f"{x:,.0f} {'€' if ccy == 'EUR' else '$'}".replace(",", ".")
-
-
-def label(k: str) -> str:
-    return f"{ICON.get(k, '📌')} {catalog[k]['name']}"
-
-
-class MissingData(RuntimeError):
-    pass
-
-
-@st.cache_data(ttl=12 * 3600, show_spinner="⏳ Descarregant i contrastant dades reals…")
-def get_data(keys: tuple[str, ...], ccy: str, custom: dict) -> D.MarketData:
-    md = D.load_market_data(list(keys), ccy, custom=custom or None)
-    # Si Yahoo ha fallat per a algun actiu, no ho guardem a la memòria cau (una excepció no es desa):
-    # així el proper intent torna a descarregar en lloc de repetir l'error durant 12 h.
-    cat = {**D.CATALOG, **(custom or {})}
-    falten = [cat[k]["name"] for k in keys if cat[k]["yahoo"] and k not in md.prices.columns]
-    if falten:
-        raise MissingData(", ".join(falten))
-    return md
-
-
-# --------------------------------------------------------------------------- #
-# Estat inicial i callbacks
-# --------------------------------------------------------------------------- #
-def apply_preset(name: str) -> None:
-    p = PRESETS[name]
-    st.session_state["assets"] = list(p)
-    for k in D.CATALOG:
-        st.session_state[f"w_{k}"] = int(p.get(k, 0))
-
-
-def fit_100() -> None:
-    sel = st.session_state.get("assets") or []
-    w = {k: st.session_state.get(f"w_{k}", 0) for k in sel}
-    tot = sum(w.values())
-    if tot <= 0:
-        w = {k: 1 for k in sel}
-        tot = len(sel)
-    raw = {k: v * 100 / tot for k, v in w.items()}
-    out = {k: int(v) for k, v in raw.items()}
-    for k in sorted(raw, key=lambda k: raw[k] - out[k], reverse=True)[:100 - sum(out.values())]:
-        out[k] += 1
-    for k, v in out.items():
-        st.session_state[f"w_{k}"] = v
-
-
-if "assets" not in st.session_state:
-    apply_preset("🧪 Exemple")
-
-# --------------------------------------------------------------------------- #
-# Opcions avançades (en un popover) i actiu personalitzat
-# --------------------------------------------------------------------------- #
-catalog = dict(D.CATALOG)
-
-hero, opts = st.columns([5, 1], vertical_alignment="center")
-logo_b64 = base64.b64encode(LOGO_SVG.read_bytes()).decode()
-hero.html(f"<div class='hero'><img src='data:image/svg+xml;base64,{logo_b64}' alt=''>"
-          f"<div><h1>{APP_NAME}</h1><p>{APP_TAGLINE}</p></div></div>")
-with opts.popover("⚙️ Opcions", width="stretch"):
-    ccy = st.segmented_control("Moneda", ["EUR", "USD"], default="EUR", required=True,
-                               help="Els actius en dòlars es converteixen amb el tipus de canvi oficial (FRED).")
-    rf = st.number_input("Tipus sense risc (%)", value=2.0, step=0.25,
-                         help="Per a les ràtios de Sharpe i Sortino.") / 100
-    opt_all = st.toggle("Optimitzar amb tots els actius", value=False,
-                        help="Les carteres optimitzades poden fer servir actius que no tens.")
-
-# Actius de Yahoo afegits per l'usuari (es guarden a la sessió i surten amb la resta d'actius)
-st.session_state.setdefault("custom_assets", {})
-custom = dict(st.session_state["custom_assets"])
-catalog.update(custom)
-if msg := st.session_state.pop("custom_msg", None):
-    st.toast(msg, icon="✅" if msg.startswith("Afegit") else "⚠️")
-
-
-def add_custom() -> None:
-    t = st.session_state.get("new_ticker", "").strip().upper()
-    if not t:
-        return
-    key = f"X:{t}"
-    cur = D.yahoo_currency(t)
-    if cur not in ("EUR", "USD"):
-        st.session_state["custom_msg"] = f"No trobo {t} a Yahoo Finance en EUR o USD"
-        return
-    st.session_state["custom_assets"][key] = {"name": t, "yahoo": t, "ccy": cur,
-                                              "type": st.session_state.get("new_type", "renda variable"),
-                                              "check": None, "desc": "Afegit per tu (Yahoo Finance)"}
-    if key not in st.session_state["assets"]:
-        st.session_state["assets"] = st.session_state["assets"] + [key]
-    st.session_state[f"w_{key}"] = 0
-    st.session_state["new_ticker"] = ""
-    st.session_state["custom_msg"] = f"Afegit {t} ({cur}). Posa-li un % amb el lliscador."
-
-# --------------------------------------------------------------------------- #
-# 1. Cartera
-# --------------------------------------------------------------------------- #
-st.subheader("1 · La teva cartera")
-st.caption("Comença amb una cartera feta o tria els actius tu mateix 👇")
-pcols = st.columns(len(PRESETS))
-for col, name in zip(pcols, PRESETS):
-    col.button(name, on_click=apply_preset, args=(name,), width="stretch")
-
-options = list(catalog)
-st.session_state["assets"] = [a for a in st.session_state["assets"] if a in options]
-def remove_custom(key: str) -> None:
-    st.session_state["custom_assets"].pop(key, None)
-    st.session_state["assets"] = [a for a in st.session_state["assets"] if a != key]
-    st.session_state.pop(f"w_{key}", None)
-
-
-pc1, pc2 = st.columns([6, 1], vertical_alignment="top")
-selected = pc1.pills("Actius", options, selection_mode="multi", key="assets", format_func=label,
-                     label_visibility="collapsed", width="stretch", wrap=True)
-with pc2.popover("➕ Altres", width="stretch", help="Afegeix qualsevol actiu de Yahoo Finance"):
-    st.text_input("Ticker de Yahoo Finance", key="new_ticker", placeholder="p. ex. AAPL, SAN.MC",
-                  help="El codi tal com surt a finance.yahoo.com. Ha de cotitzar en EUR o USD.")
-    st.segmented_control("Tipus", ["renda variable", "cripto", "or", "bons"], key="new_type",
-                         default="renda variable", required=True)
-    st.button("➕ Afegir", on_click=add_custom, type="primary", width="stretch")
-    for key, meta in custom.items():
-        st.button(f"🗑️ Treure {meta['name']}", key=f"del_{key}", on_click=remove_custom, args=(key,),
-                  width="stretch")
-if not selected:
-    st.info("👆 Toca algun actiu per començar.")
-    st.stop()
-
-left, right = st.columns([3, 2], gap="large")
-with left:
-    scols = st.columns(2)
-    weights = {}
-    for i, k in enumerate(selected):
-        weights[k] = scols[i % 2].slider(label(k), 0, 100, key=f"w_{k}", format="%d %%",
-                                         help=catalog[k].get("desc"))
-    total = sum(weights.values())
-with right:
-    asset_color = {k: ASSET_COLORS[i % len(ASSET_COLORS)] for i, k in enumerate(options)}
-    pos = {k: v for k, v in weights.items() if v > 0}
-    fig = go.Figure(go.Pie(labels=[label(k) for k in pos], values=list(pos.values()), hole=0.62,
-                           marker=dict(colors=[asset_color[k] for k in pos], line=dict(color="white", width=2)),
-                           textinfo="percent", sort=False, hovertemplate="%{label}: %{value} %<extra></extra>"))
-    ok = abs(total - 100) < 0.01
-    fig.update_layout(height=300, margin=dict(l=0, r=0, t=0, b=0), showlegend=True,
-                      legend=dict(font=dict(size=13)), paper_bgcolor="rgba(0,0,0,0)",
-                      annotations=[dict(text=f"<b>{total:.0f}%</b>", x=0.5, y=0.5, showarrow=False,
-                                        font=dict(size=30, color="#00b894" if ok else "#ec4647"))])
-    st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
-
-if not ok:
-    c1, c2 = st.columns([4, 1], vertical_alignment="center")
-    c1.warning(f"Els percentatges sumen **{total:.0f} %** — han de sumar 100 %.", icon="⚖️")
-    c2.button("⚖️ Ajusta a 100 %", on_click=fit_100, type="primary", width="stretch")
-    st.stop()
-weights = pos
-# --------------------------------------------------------------------------- #
-# 2. Quant i quan
-# --------------------------------------------------------------------------- #
-st.subheader("2 · Quant i des de quan")
-load_keys = list(dict.fromkeys(selected + (list(D.CATALOG) if opt_all else [])))
-try:
-    md = get_data(tuple(load_keys), ccy, custom)
-except MissingData as e:
-    st.error(f"Ara mateix Yahoo Finance no ens dona les dades de **{e}**. Sol passar quan el servei "
-             "rep massa peticions: espera un minut i torna-ho a provar, o treu aquest actiu de la cartera.",
-             icon="📡")
-    st.button("🔄 Torna-ho a provar")
-    st.stop()
-except Exception as e:  # noqa: BLE001
-    st.error(f"No s'han pogut descarregar les dades ({e}). Torna-ho a provar d'aquí a un moment.", icon="📡")
-    st.button("🔄 Torna-ho a provar")
-    st.stop()
-missing = [k for k in weights if k not in md.prices.columns]
-if missing:
-    st.error("Falten dades de: " + ", ".join(catalog[k]["name"] for k in missing))
-    st.stop()
-
-avail = md.prices[list(weights) + [c for c in md.prices.columns if c not in weights]].dropna()
-dmin, dmax = avail.index[0], avail.index[-1]
-max_years = (dmax - dmin).days / 365.25
-names_tmp = {**{k: v["name"] for k, v in catalog.items()}, **md.names}
-
 MESOS = ["gen.", "febr.", "març", "abr.", "maig", "juny", "jul.", "ag.", "set.", "oct.", "nov.", "des."]
 
 
@@ -281,475 +93,1267 @@ def mes(d: pd.Timestamp) -> str:
     return f"{MESOS[d.month - 1]} {d.year}"
 
 
-a1, a3 = st.columns([1, 2], gap="large")
-initial = a1.number_input(f"💰 Import inicial ({'€' if ccy == 'EUR' else '$'})", min_value=100,
-                          value=30_000, step=1_000)
-reb_map = {"Mai": "Mai (comprar i mantenir)", "Mensual": "Mensual", "Trimestral": "Trimestral",
-           "Anual": "Anual"}
-reb = a3.segmented_control("🔄 Rebalanceig", list(reb_map), default="Anual", required=True,
-                           help="Cada quant es tornen a posar els pesos als % inicials.")
-rebalance = P.REBALANCE_RULES[reb_map[reb]]
+def money(x: float) -> str:
+    return f"{x:,.0f} €".replace(",", ".")
 
-# Període: botons ràpids, un any concret o un rang lliure de mesos.
-# La data mínima és la primera en què TOTS els actius triats tenen dades.
-periods = {"Aquest any": "ytd", "1 any": 1, "3 anys": 3, "5 anys": 5, "Tot": None,
-           "🗓️ Un any concret": "year", "📆 Tria dates": "custom"}
-per_opts = [p for p, y in periods.items() if not isinstance(y, int) or y <= max_years]
-firsts = {k: md.raw[k].index[0] for k in md.raw if k in weights}
-limiter = max(firsts, key=firsts.get) if firsts else None
-lim_txt = (f" (les dades de {names_tmp.get(limiter, limiter)} comencen el {mes(firsts[limiter])})"
-           if limiter and firsts[limiter] >= dmin - pd.Timedelta(days=7) else "")
-per = st.segmented_control("📅 Període", per_opts, default="Tot", required=True,
-                           help=f"Es pot analitzar des del {mes(dmin)}{lim_txt} fins al {mes(dmax)}.")
-end = dmax
-kind = periods[per]
-if kind == "custom":
-    months = pd.period_range(dmin, dmax, freq="M")
-    labels = [mes(m.start_time) for m in months]
-    default_from = mes(max(dmin, dmax - pd.DateOffset(years=5)))
-    r0, r1 = st.select_slider("📆 Des de … fins a …", options=labels,
-                              value=(default_from if default_from in labels else labels[0], labels[-1]),
-                              help="Arrossega els dos extrems per triar el mes d'inici i el de final.")
-    start = max(months[labels.index(r0)].start_time, dmin)
-    end = min(months[labels.index(r1)].end_time, dmax)
-    st.caption(f"Pots començar com a molt aviat el {mes(dmin)}{lim_txt}.")
-elif kind == "year":
-    years = [y for y in range(dmin.year, dmax.year + 1)
-             if (min(pd.Timestamp(f"{y}-12-31"), dmax) - max(pd.Timestamp(f"{y}-01-01"), dmin)).days >= 90]
-    full = [y for y in years if y < dmax.year]
-    yr_sel = st.pills("Quin any?", years[::-1], default=(full or years)[-1], required=True)
-    start = max(pd.Timestamp(f"{yr_sel}-01-01"), dmin)
-    end = min(pd.Timestamp(f"{yr_sel}-12-31"), dmax)
-    if start > pd.Timestamp(f"{yr_sel}-01-01") or end < pd.Timestamp(f"{yr_sel}-12-31"):
-        st.caption(f"⚠️ {yr_sel} no és complet a les dades: del {start:%d/%m} al {end:%d/%m}.")
-elif kind == "ytd":
-    start = max(pd.Timestamp(f"{dmax.year}-01-01"), dmin)
-else:
-    start = dmin if kind is None else max(dmin, dmax - pd.DateOffset(years=kind))
-prices = avail.loc[start:end]
-SHORT = len(prices) > 0 and (kind in ("ytd", "year") or (prices.index[-1] - prices.index[0]).days < 365)
-if SHORT and len(prices) >= 60:
-    st.info("Període curt (un any o menys): es mostra el **rendiment del període** en lloc del rendiment anual, "
-            "i les mètriques anualitzades (volatilitat, Sharpe…) són menys fiables.", icon="💡")
-if len(prices) < 60:
-    st.error("El període és massa curt: tria com a mínim uns 3 mesos.", icon="📅")
+
+def money2(x: float) -> str:
+    return f"{x:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def num(x: float, d: int = 2) -> str:
+    return f"{x:.{d}f}".replace(".", ",")
+
+
+def pct(x: float, d: int = 1) -> str:
+    return f"{x:.{d}%}".replace(".", ",")
+
+
+ss = st.session_state
+
+# --------------------------------------------------------------------------- #
+# Estat
+# --------------------------------------------------------------------------- #
+if "store" not in ss:
+    ss.store = S.load()
+    ss.profile = {"name": "", "horizon": "Més de 10 anys", "reaction": "Esperaria que es recuperés",
+                  "goal": "Fer créixer els diners amb un risc moderat", "experience": "Una mica",
+                  "broker": "myinvestor", "initial": 10_000, "rebalance": "Anual", "rf": 2.0,
+                  "crypto_pct": 0.0, **ss.store.get("profile", {})}
+    ss.port = {}
+    ss.custom = {}           # productes afegits amb el cercador (acció, ETF, fons de Yahoo)
+    ss.lock100 = True
+    ss.step = STEPS[0]
+    ss.period = "Tot"
+    ss.opt_all = False
+    ss.variant = {}          # «La meva variant»
+
+
+def all_products() -> dict:
+    return {**PR.PRODUCTS, **ss.custom}
+
+
+def prod(pid: str) -> dict:
+    return all_products()[pid]
+
+
+def zone_icon(pid: str) -> str:
+    p = prod(pid)
+    return PR.ICON.get(p["zone"], "📌")
+
+
+def label(pid: str) -> str:
+    return f"{zone_icon(pid)} {prod(pid)['name']}"
+
+
+def short(pid: str) -> str:
+    n = prod(pid)["name"]
+    for cut in (" UCITS ETF", " Index Fund", " Stock Index", " (compra directa)"):
+        n = n.split(cut)[0]
+    return f"{zone_icon(pid)} {n}"
+
+
+def prod_line(pid: str) -> str:
+    p = prod(pid)
+    bits = [p["kind"]]
+    if p["manager"] != "—":
+        bits.append(p["manager"])
+    if p["isin"] != "—":
+        bits.append(f"ISIN {p['isin']}")
+    if p.get("ter") is not None:
+        bits.append(f"TER {p['ter']:.2f} %".replace(".", ","))
+    bits.append(PR.MARKET_NAME.get(p["market"], p["market"]))
+    return " · ".join(bits)
+
+
+# --------------------------------------------------------------------------- #
+# Pesos: sempre al 100 % de manera automàtica
+# --------------------------------------------------------------------------- #
+def _distribute(keys: list[str], total: int, base: dict[str, float]) -> dict[str, int]:
+    """Reparteix `total` punts entre `keys` proporcionalment a `base` (o a parts iguals), en enters."""
+    if not keys:
+        return {}
+    b = {k: max(float(base.get(k, 0)), 0) for k in keys}
+    s = sum(b.values())
+    raw = {k: (b[k] / s if s > 0 else 1 / len(keys)) * total for k in keys}
+    out = {k: int(np.floor(v)) for k, v in raw.items()}
+    for k in sorted(raw, key=lambda k: raw[k] - out[k], reverse=True)[:total - sum(out.values())]:
+        out[k] += 1
+    return out
+
+
+def _sync_widgets() -> None:
+    for k, v in ss.port.items():
+        ss[f"w_{k}"] = int(v)
+
+
+def on_weight(pid: str) -> None:
+    new = int(ss[f"w_{pid}"])
+    ss.port[pid] = new
+    if ss.lock100:
+        others = [k for k in ss.port if k != pid]
+        if not others:
+            ss.port[pid] = 100
+        else:
+            ss.port.update(_distribute(others, 100 - new, ss.port))
+    _sync_widgets()
+
+
+def add_asset(pid: str) -> None:
+    if pid in ss.port:
+        ss.msg = f"{prod(pid)['name']} ja és a la cartera."
+        return
+    if ss.lock100 and ss.port:
+        share = int(round(100 / (len(ss.port) + 1)))
+        ss.port = {**_distribute(list(ss.port), 100 - share, ss.port), pid: share}
+    else:
+        ss.port[pid] = 100 if not ss.port else 10
+    ss.msg = f"Afegit: {prod(pid)['name']} ({ss.port[pid]} %)."
+    _sync_widgets()
+
+
+def remove_asset(pid: str) -> None:
+    ss.port.pop(pid, None)
+    ss.pop(f"w_{pid}", None)
+    if ss.lock100 and ss.port:
+        ss.port = _distribute(list(ss.port), 100, ss.port)
+    _sync_widgets()
+
+
+def apply_template(name: str) -> None:
+    for k in list(ss.port):
+        ss.pop(f"w_{k}", None)
+    ss.port = dict(TEMPLATES[name])
+    ss.variant = {}
+    _sync_widgets()
+
+
+def start_empty() -> None:
+    for k in list(ss.port):
+        ss.pop(f"w_{k}", None)
+    ss.port = {}
+    ss.variant = {}
+
+
+def on_lock() -> None:
+    ss.lock100 = ss.lock_w
+    if ss.lock100 and ss.port:
+        ss.port = _distribute(list(ss.port), 100, ss.port)
+        _sync_widgets()
+
+
+def go_step(i: int) -> None:
+    ss.step = STEPS[i]
+    ss.step_w = STEPS[i]
+
+
+# --------------------------------------------------------------------------- #
+# Dades
+# --------------------------------------------------------------------------- #
+class MissingData(RuntimeError):
+    pass
+
+
+def catalog_for(keys) -> dict:
+    allp = all_products()
+    return {k: PR.catalog_entry(k, allp[k]) for k in keys}
+
+
+@st.cache_data(ttl=12 * 3600, show_spinner="⏳ Descarregant preus reals de Yahoo Finance…")
+def get_data(keys: tuple[str, ...], cat: dict) -> D.MarketData:
+    md = D.load_market_data(list(keys), "EUR", custom=cat, verify=False)
+    falten = [cat[k]["name"] for k in keys if cat[k]["yahoo"] and k not in md.prices.columns]
+    if falten:  # una excepció no es desa a la memòria cau: el proper intent torna a provar
+        raise MissingData(", ".join(falten))
+    return md
+
+
+@st.cache_data(ttl=12 * 3600, show_spinner="🔍 Contrastant amb fonts independents (FRED, BdE, BCE, Banc Mundial)…")
+def get_verification(keys: tuple[str, ...], cat: dict) -> tuple[list[dict], pd.DataFrame]:
+    """Contrast de cada índex amb una segona font i seguiment de cada producte respecte del seu índex."""
+    md = D.load_market_data(list(keys), "EUR", custom=cat, verify=True)
+    rows = []
+    for k, p in PR.PRODUCTS.items():
+        ref = p.get("ref")
+        if k in md.raw and ref in md.raw:
+            a = md.prices[k].resample("ME").last().pct_change().dropna()
+            b = md.prices[ref].resample("ME").last().pct_change().dropna()
+            common = a.index.intersection(b.index)
+            if len(common) >= 12:
+                yrs = len(common) / 12
+                ga = (1 + a[common]).prod() ** (1 / yrs) - 1
+                gb = (1 + b[common]).prod() ** (1 / yrs) - 1
+                rows.append({"Producte": p["name"], "Índex": PR.PRODUCTS[ref]["name"],
+                             "Mesos": len(common), "Correlació mensual": float(a[common].corr(b[common])),
+                             "Rend. anual producte": ga, "Rend. anual índex (sense dividends)": gb})
+    return md.checks, pd.DataFrame(rows)
+
+
+def load(keys: list[str], retry_key: str = "") -> D.MarketData | None:
+    keys = list(dict.fromkeys(keys))
+    try:
+        return get_data(tuple(keys), catalog_for(keys))
+    except MissingData as e:
+        st.error(f"Ara mateix Yahoo Finance no ens dona les dades de **{e}**. Sol passar quan el servei rep "
+                 "massa peticions: espera un minut i torna-ho a provar, o treu aquest actiu.", icon="📡")
+    except Exception as e:  # noqa: BLE001
+        st.error(f"No s'han pogut descarregar les dades ({e}). Torna-ho a provar d'aquí a un moment.", icon="📡")
+    st.button("🔄 Torna-ho a provar", key=f"retry_{retry_key}_{'_'.join(keys)}")
+    return None
+
+
+@st.cache_data(ttl=3600, show_spinner="🔎 Buscant a Yahoo Finance…")
+def search(q: str) -> list[dict]:
+    return D.search_yahoo(q)
+
+
+def persist() -> None:
+    ss.store["profile"] = {k: v for k, v in ss.profile.items()}
+    S.save(ss.store)
+
+
+def nav(i: int) -> None:
+    """Botons Enrere / Següent al final de cada pantalla."""
+    st.divider()
+    b1, _, b2 = st.columns([1, 3, 1])
+    if i > 0:
+        b1.button(f"← {STEPS[i - 1].split('·')[1].strip()}", on_click=go_step, args=(i - 1,), width="stretch")
+    if i < len(STEPS) - 1:
+        b2.button(f"{STEPS[i + 1].split('·')[1].strip()} →", on_click=go_step, args=(i + 1,), type="primary",
+                  width="stretch", disabled=(i == 1 and not ss.port))
+
+
+# --------------------------------------------------------------------------- #
+# Capçalera i passos
+# --------------------------------------------------------------------------- #
+logo_b64 = base64.b64encode(LOGO_SVG.read_bytes()).decode()
+st.html(f"<div class='hero'><img src='data:image/svg+xml;base64,{logo_b64}' alt=''>"
+        f"<div><h1>{APP_NAME}</h1><p>{APP_TAGLINE}</p></div></div>")
+ss.setdefault("step_w", ss.step)
+step = st.segmented_control("Pas", STEPS, key="step_w", required=True, label_visibility="collapsed",
+                            width="stretch")
+ss.step = step
+STEP = STEPS.index(step)
+if ss.get("_last_step", STEP) != STEP:  # en canviar de pantalla, torna a dalt de tot
+    st.iframe("<script>const d=window.parent.document;(d.querySelector('[data-testid=\"stMain\"]')||"
+              "d.scrollingElement).scrollTo(0,0);window.parent.scrollTo(0,0);</script>", height=1)
+ss._last_step = STEP
+if msg := ss.pop("msg", None):
+    st.toast(msg, icon="✅" if msg.startswith(("Afegit", "Desat", "Carregat")) else "ℹ️")
+
+broker = C.BROKERS[ss.profile["broker"]]
+initial = float(ss.profile["initial"])
+rebalance = REB[ss.profile["rebalance"]]
+rf = float(ss.profile["rf"]) / 100
+
+# =========================================================================== #
+# 1 · PERFIL
+# =========================================================================== #
+if STEP == 0:
+    st.subheader("👤 El teu perfil d'inversor")
+    st.caption("Respon quatre preguntes. Serveixen per proposar-te una cartera de partida i triar on invertiries "
+               "(el bròker), que decideix quines comissions pagaràs.")
+    pr = ss.profile
+    c1, c2 = st.columns(2, gap="large")
+    with c1:
+        pr["name"] = st.text_input("Nom (opcional)", value=pr["name"], placeholder="p. ex. Roger")
+        H = ["Menys de 3 anys", "De 3 a 10 anys", "Més de 10 anys"]
+        pr["horizon"] = st.radio("⏳ Quant de temps penses deixar els diners invertits?", H,
+                                 index=H.index(pr["horizon"]), horizontal=True)
+        R = ["Ho vendria tot", "Esperaria que es recuperés", "Compraria més"]
+        pr["reaction"] = st.radio("📉 Si la teva cartera caigués un 20 % en un mes, què faries?", R,
+                                  index=R.index(pr["reaction"]), horizontal=True)
+        G = ["No perdre diners", "Fer créixer els diners amb un risc moderat", "Guanyar el màxim possible"]
+        pr["goal"] = st.radio("🎯 Què és el més important per a tu?", G, index=G.index(pr["goal"]))
+        E = ["Cap", "Una mica", "Bastanta"]
+        pr["experience"] = st.radio("📚 Experiència invertint", E, index=E.index(pr["experience"]), horizontal=True)
+    score = H.index(pr["horizon"]) + R.index(pr["reaction"]) + G.index(pr["goal"]) + E.index(pr["experience"]) * 0.5
+    risk = "Conservador" if score <= 2 else ("Moderat" if score <= 4.5 else "Agressiu")
+    pr["risk"] = risk
+    with c2:
+        with st.container(border=True):
+            emo = {"Conservador": "🛡️", "Moderat": "⚖️", "Agressiu": "🔥"}[risk]
+            st.markdown(f"### {emo} Perfil **{risk.lower()}**")
+            st.caption({"Conservador": "Prioritzes no perdre. T'encaixa una cartera amb molta renda fixa i poc "
+                                       "risc, encara que guanyi menys.",
+                        "Moderat": "Acceptes alts i baixos a canvi de més rendiment. T'encaixa una cartera "
+                                   "equilibrada entre accions, bons i or.",
+                        "Agressiu": "Tens temps i aguantes caigudes fortes. T'encaixa una cartera amb molta renda "
+                                    "variable i, si vols, una part de cripto."}[risk])
+            st.button(f"Fes servir la plantilla {PROFILE_TEMPLATE[risk]} →", type="primary",
+                      on_click=lambda: (apply_template(PROFILE_TEMPLATE[risk]), go_step(1)))
+        bk = list(C.BROKERS)
+        pr["broker"] = st.selectbox("🏦 On invertiries? (bròker)", bk, index=bk.index(pr["broker"]),
+                                    format_func=lambda k: C.BROKERS[k].name,
+                                    help="Cada bròker cobra comissions diferents per comprar, vendre i guardar els "
+                                         "productes. Es resten de la simulació.")
+        b = C.BROKERS[pr["broker"]]
+        st.caption(f"💸 {b.verified}" + (f" [Tarifes oficials]({b.url})" if b.url else ""))
+        for u in b.unverified:
+            st.caption(f"⚠️ {u}")
+        cc1, cc2 = st.columns(2)
+        pr["initial"] = cc1.number_input("💰 Import inicial (€)", min_value=100, value=int(pr["initial"]), step=1000)
+        pr["rebalance"] = cc2.selectbox("🔄 Rebalanceig", list(REB), index=list(REB).index(pr["rebalance"]),
+                                        help="Cada quant tornes a posar els % inicials. Cada rebalanceig paga "
+                                             "comissions de compra i venda.")
+        with st.expander("Opcions avançades"):
+            pr["rf"] = st.number_input("Tipus sense risc (%) per a la ràtio de Sharpe", value=float(pr["rf"]),
+                                       step=0.25)
+            pr["crypto_pct"] = st.number_input(
+                "Comissió de l'exchange de cripto (%)", value=float(pr["crypto_pct"]), min_value=0.0, step=0.1,
+                help="Els brókers d'aquest model no venen cripto directament: es compra en un exchange. "
+                     "Posa-hi la comissió del teu (per defecte 0 %).")
+    if st.button("💾 Desa el perfil", help="Es desa al teu ordinador. A la versió web només dura la sessió."):
+        persist()
+        ss.msg = "Desat el perfil." if not S.on_cloud() else "ℹ️ A la versió web el perfil dura la sessió."
+        st.rerun()
+    nav(0)
     st.stop()
 
-names = {**{k: v["name"] for k, v in catalog.items()}, **md.names}
-crypto = [k for k in prices.columns if catalog[k]["type"] == "cripto"]
-universe = list(prices.columns) if opt_all else list(weights)
-variants = P.build_variants(weights, prices, crypto, rf=rf, optimize_universe=universe)
+# =========================================================================== #
+# 2 · CARTERA
+# =========================================================================== #
+if STEP == 1:
+    st.subheader("🧺 Crea la teva cartera")
+    st.caption("Parteix d'una plantilla o comença de zero. Tria la zona on vols invertir i el **producte concret** "
+               "(ETF o fons indexat, amb la seva gestora i ISIN). Els % s'ajusten sols perquè sumin 100 %.")
+    st.markdown("**Punt de partida**")
+    names_t = list(TEMPLATES)
+    tcols = st.columns(4)
+    for i, name in enumerate(names_t):
+        tcols[i % 4].button(name, on_click=apply_template, args=(name,), width="stretch")
+    tcols[len(names_t) % 4].button("🧹 Començar de zero", on_click=start_empty, width="stretch", type="secondary",
+                                   help="Buida la cartera i tria tu els actius i els % que vulguis.")
 
-with st.expander("🎛️ Crea la teva pròpia variant"):
-    ccols = st.columns(min(len(prices.columns), 5))
-    cw = {}
-    for i, k in enumerate(prices.columns):
-        cw[k] = ccols[i % len(ccols)].slider(label(k) if k in catalog else names[k], 0, 100,
-                                             int(round(weights.get(k, 0))), key=f"cw_{k}")
-    if sum(cw.values()) > 0 and P.normalize(cw) != P.normalize(weights):
-        variants.append(P.Variant("La meva variant", P.normalize(cw), "Variant manual (es normalitza a 100 %)."))
-        st.success("Afegida al gràfic com a 🎛️ «La meva variant»")
+    left, right = st.columns([3, 2], gap="large")
+    # ---- Afegir un actiu --------------------------------------------------------------------------------------
+    with right:
+        with st.container(border=True):
+            st.markdown("**➕ Afegeix un actiu**")
+            cat = st.segmented_control("Categoria", list(PR.CATEGORIES) + ["🔎 Cerca"], default="📈 Renda variable",
+                                       key="add_cat", required=True, label_visibility="collapsed")
+            if cat == "🔎 Cerca":
+                q = st.text_input("Busca una acció, ETF o fons pel nom o el codi", key="search_q",
+                                  placeholder="p. ex. Santander, Apple, Inditex, VWCE")
+                if q.strip():
+                    try:
+                        res = [r for r in search(q.strip()) if r["ccy"] in ("EUR", "USD")]
+                    except Exception as e:  # noqa: BLE001
+                        res, _ = [], st.error(f"La cerca de Yahoo Finance no respon ({e}).")
+                    if res:
+                        pick = st.radio("Resultats", range(len(res)), key="search_pick",
+                                        format_func=lambda i: f"{res[i]['name']} · {res[i]['symbol']} · "
+                                                              f"{res[i]['exchange']} · {res[i]['ccy']}")
+                        r = res[pick]
+                        kind = st.selectbox("És…", list(PR.CATEGORIES)[:3], key="search_type",
+                                            help="Serveix per a les variants (p. ex. «sense cripto»).")
 
-# --------------------------------------------------------------------------- #
-# Càlculs
-# --------------------------------------------------------------------------- #
-color = {v.name: VCOLOR.get(v.name, PALETTE[i % len(PALETTE)]) for i, v in enumerate(variants)}
-series = {v.name: P.backtest(prices, v.weights, rebalance, initial) for v in variants}
-base = series[USER]
-rows = []
-for v in variants:
-    m = P.metrics(series[v.name], rf)
-    m["Supera la teva (finestres d'1 any)"] = (np.nan if v.name == USER
-                                                else P.rolling_win_rate(series[v.name], base, 365))
-    rows.append({"Cartera": v.name, "Composició": P.describe_weights(v.weights, names),
-                 "hindsight": v.hindsight, **m})
-table = pd.DataFrame(rows).set_index("Cartera")
+                        def add_found(r=r, kind=kind):
+                            pid = f"X:{r['symbol']}"
+                            ss.custom[pid] = dict(name=r["name"], manager="—", isin="—", yahoo=r["symbol"],
+                                                  market=r["market"], ter=None, cat=kind,
+                                                  zone="🔎 Altres", kind=r["kind"], ccy=r["ccy"], policy="—",
+                                                  ref=None, ter_src=None,
+                                                  desc=f"{r['kind']} afegit per tu · {r['symbol']} ({r['exchange']})")
+                            add_asset(pid)
+                        st.button(f"➕ Afegir {r['symbol']}", on_click=add_found, type="primary", width="stretch")
+                    else:
+                        st.info("No hi ha resultats en euros o dòlars. Prova amb un altre nom.")
+            else:
+                zones = PR.CATEGORIES[cat]
+                zone = zones[0] if len(zones) == 1 else st.selectbox(
+                    "A quin índex o zona et vols indexar?", zones, key=f"zone_{cat}")
+                opts = PR.products_in_zone(zone)
+                pid = opts[0] if len(opts) == 1 else st.radio(
+                    "Quin producte concret?", opts, key=f"prod_{zone}", format_func=lambda k: PR.PRODUCTS[k]["name"])
+                p = PR.PRODUCTS[pid]
+                st.caption(prod_line(pid) + (f" · {p['policy']}" if p["policy"] != "—" else ""))
+                if p["market"] == "INDEX":
+                    st.caption("ℹ️ Un índex no es pot comprar directament: serveix per veure la història llarga "
+                               "(abans que existissin els ETF) sense costos ni dividends.")
+                if p["market"] == "FUND":
+                    st.caption("ℹ️ Fons indexat: es compra a comercialitzadors com MyInvestor (sense comissió de "
+                               "compra). Les dades de Yahoo comencen el 2018.")
+                if p.get("ter_src"):
+                    st.caption(f"[Fitxa i TER del producte]({p['ter_src']})")
+                st.button("➕ Afegir a la cartera", on_click=add_asset, args=(pid,), type="primary", width="stretch")
 
+    # ---- La cartera -------------------------------------------------------------------------------------------
+    with left:
+        st.toggle("⚖️ Mantenir sempre el 100 %", key="lock_w", value=ss.lock100, on_change=on_lock,
+                  help="Activat: quan mous un %, la resta s'ajusta proporcionalment i quan afegeixes un actiu li fa "
+                       "lloc. Desactivat: posa els % que vulguis; es reescalen al 100 % automàticament.")
+        if not ss.port:
+            st.info("👉 La cartera és buida: afegeix actius amb el panell de la dreta o tria una plantilla.")
+        for pid in list(ss.port):
+            ss.setdefault(f"w_{pid}", int(ss.port[pid]))
+            c1, c2 = st.columns([12, 1], vertical_alignment="center")
+            c1.slider(label(pid), 0, 100, key=f"w_{pid}", format="%d %%", on_change=on_weight, args=(pid,))
+            c1.html(f"<div class='prod'>{prod_line(pid)}</div>")
+            c2.button("", icon=":material/delete:", key=f"rm_{pid}", on_click=remove_asset, args=(pid,),
+                      help="Treure de la cartera")
+    total = sum(ss.port.values())
+    if ss.port:
+        with right:
+            pos = {k: v for k, v in ss.port.items() if v > 0}
+            colors = {k: ASSET_COLORS[i % len(ASSET_COLORS)] for i, k in enumerate(ss.port)}
+            fig = go.Figure(go.Pie(labels=[short(k) for k in pos], values=list(pos.values()), hole=0.62,
+                                   marker=dict(colors=[colors[k] for k in pos], line=dict(color="white", width=2)),
+                                   textinfo="percent", sort=False, hovertemplate="%{label}: %{percent}<extra></extra>"))
+            fig.update_layout(height=380, margin=dict(l=0, r=0, t=10, b=0), showlegend=True,
+                              legend=dict(font=dict(size=12), orientation="h", y=-0.05, x=0.5, xanchor="center",
+                                          yanchor="top"),
+                              annotations=[dict(text="<b>100%</b>", x=0.5, y=0.5, showarrow=False,
+                                                font=dict(size=28, color="#00b894"))])
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+            if total != 100 and total > 0:
+                st.caption(f"ℹ️ Has posat {total} % en total: cada pes es reescala automàticament perquè sumin "
+                           "100 % (és el que mostra el gràfic).")
+            st.caption(f"💸 Cost anual dels productes (TER mitjà): **{pct(PR.weighted_ter(pos, all_products()), 2)}** "
+                       "(ja inclòs als preus). Bròker: **" + broker.name + "**.")
+        if total == 0:
+            st.warning("Posa algun % a la cartera.")
+    nav(1)
+    st.stop()
 
-def vname(n: str) -> str:
-    return f"{VICON.get(n, '✨')} {n}{' *' if table.loc[n, 'hindsight'] else ''}"
-
-
-# --------------------------------------------------------------------------- #
-# 3. Resultat
-# --------------------------------------------------------------------------- #
-_yrs = (prices.index[-1] - prices.index[0]).days / 365.25
-_dur = f"{_yrs:.0f} anys" if _yrs >= 1.5 else ("1 any" if _yrs >= 0.95 else
-                                               f"{round(_yrs * 12)} mesos")
-st.subheader(f"3 · Resultat · Del {mes(prices.index[0])} al {mes(prices.index[-1])} · {_dur}",
-             help=f"Exactament del {prices.index[0]:%d/%m/%Y} al {prices.index[-1]:%d/%m/%Y}. "
-                  "La inversió inicial es fa el primer dia.")
-um = table.loc[USER]
-monthly = base.resample("ME").last()
-spark_value = monthly.round(0).tolist()
-spark_year = (pd.concat([base.iloc[:1], base.resample("YE").last()]).pct_change().dropna() * 100).round(1).tolist()
-spark_vol = (base.pct_change().rolling(63).std() * np.sqrt(252) * 100).resample("ME").last().dropna().round(1).tolist()
-spark_dd = (P.drawdown(base).resample("ME").min() * 100).round(1).tolist()
-k1, k2, k3, k4 = st.columns(4)
-k1.metric("💰 Valor final", money(um["Valor final"], ccy), f"{um['Rendibilitat total']:+.1%}",
-          border=True, chart_data=spark_value, chart_type="area", help="Evolució mensual del valor.")
-if SHORT:
-    k2.metric("📈 Rendiment del període", f"{um['Rendibilitat total']:+.1%}", "no anualitzat",
-              delta_color="off", delta_arrow="off", border=True, chart_data=spark_value, chart_type="line",
-              help="Quant ha guanyat o perdut la cartera entre la data d'inici i la de final (no anualitzat).")
-else:
-    k2.metric("📈 Rendiment anual", f"{um['Rendibilitat anual (CAGR)']:.1%}", f"millor any {um['Millor any']:+.0%}",
-              border=True, chart_data=spark_year, chart_type="bar",
-              help="CAGR: creixement mitjà compost per any. Barres: rendiment de cada any natural.")
-k3.metric("🎢 Volatilitat", f"{um['Volatilitat anual']:.1%}",
-          "anualitzada" if SHORT else f"pitjor any {um['Pitjor any']:+.0%}",
-          delta_color="off", delta_arrow="off", border=True, chart_data=spark_vol, chart_type="line",
-          help="Com de fort puja i baixa la cartera (anual). Línia: volatilitat dels últims 3 mesos.")
-k4.metric("📉 Pitjor caiguda", f"{um['Caiguda màxima']:.1%}", "des del màxim", delta_color="off",
-          delta_arrow="off", border=True, chart_data=spark_dd, chart_type="area",
-          help="La pèrdua més gran des d'un màxim fins al mínim següent.")
-
-# Podi
-st.markdown("#### 🏆 Quina hauria anat millor?")
-rank_by = st.segmented_control(
-    "Ordenar per", ["💰 Més guanys", "🎯 Millor risc/rendiment", "🛡️ Menys caiguda"],
-    default="💰 Més guanys", required=True, label_visibility="collapsed")
-col_rank = {"💰 Més guanys": ("Valor final", False), "🎯 Millor risc/rendiment": ("Sharpe", False),
-            "🛡️ Menys caiguda": ("Caiguda màxima", False)}[rank_by]
-ranked = table.sort_values(col_rank[0], ascending=col_rank[1])
-user_pos = list(ranked.index).index(USER) + 1
-medals = ["🥇", "🥈", "🥉"]
-pc = st.columns(3)
-for i, n in enumerate(ranked.index[:3]):
-    r = ranked.loc[n]
-    diff = r["Valor final"] - um["Valor final"]
-    with pc[i].container(border=True):
-        st.html(f"<div class='podium'>{medals[i]}</div>")
-        st.markdown(f"<div style='text-align:center' class='big'>{vname(n)}</div>", unsafe_allow_html=True)
-        st.markdown(f"<div style='text-align:center'><b>{money(r['Valor final'], ccy)}</b> · "
-                    f"{(r['Rendibilitat total'] if SHORT else r['Rendibilitat anual (CAGR)']):.1%}{' en el període' if SHORT else '/any'} · caiguda {r['Caiguda màxima']:.0%}<br>"
-                    f"<span class='muted'>{'és la teva!' if n == USER else f'{diff:+,.0f} {chr(8364) if ccy == "EUR" else "$"} vs la teva'.replace(',', '.')}"
-                    f"</span></div>", unsafe_allow_html=True)
-st.caption(f"👤 La teva cartera queda **{user_pos}a de {len(ranked)}**. "
-           "\\* = calculada coneixent el resultat (a posteriori), no és una predicció.")
-
-# --------------------------------------------------------------------------- #
-# Gràfics
-# --------------------------------------------------------------------------- #
-others = [n for n in series if n != USER]
-top3 = [n for n in table.drop(USER).sort_values("Valor final", ascending=False).index[:3]]
-st.markdown("#### 📊 Explora els resultats")
-show = st.pills("Compara la teva cartera amb", others, selection_mode="multi", default=top3,
-                format_func=vname, help="Per defecte, les 3 alternatives que més haurien guanyat.")
-show = [USER] + [n for n in others if n in (show or [])]
-EUR = "€" if ccy == "EUR" else "$"
-vw = {v.name: v.weights for v in variants}
-x0, x1 = prices.index[0], prices.index[-1]
-EPISODES = [("Crash punt-com", "2000-03-24", "2002-10-09"), ("Crisi financera", "2007-10-09", "2009-03-09"),
-            ("COVID-19", "2020-02-19", "2020-03-23"), ("Inflació i pujada de tipus", "2022-01-03", "2022-10-12")]
-
-
-def chart_title(title: str, how: str) -> None:
-    st.markdown(f"##### {title}")
-    st.caption(how)
-
-
-def add_episodes(fig: go.Figure) -> None:
-    for txt, a, b in EPISODES:
-        a, b = pd.Timestamp(a), pd.Timestamp(b)
-        if b < x0 or a > x1:
-            continue
-        fig.add_vrect(x0=max(a, x0), x1=min(b, x1), fillcolor="#ec4647", opacity=0.07, line_width=0,
-                      annotation_text=txt, annotation_position="top left",
-                      annotation_font=dict(size=12, color="#c0392b"))
+# =========================================================================== #
+# A partir d'aquí cal una cartera: càlculs comuns dels passos 3 i 4
+# =========================================================================== #
+weights = {k: v for k, v in ss.port.items() if v > 0}
+if STEP in (2, 3) and not weights:
+    st.info("Primer crea una cartera al pas 2.")
+    st.button("🧺 Anar a la cartera", on_click=go_step, args=(1,), type="primary")
+    st.stop()
 
 
-def spread_labels(values: list[float], gap: float) -> list[float]:
-    """Separa verticalment les etiquetes perquè no es trepitgin."""
-    order = np.argsort(values)
-    out = np.array(values, dtype=float)
-    for i in range(1, len(order)):
-        prev, cur = order[i - 1], order[i]
-        if out[cur] - out[prev] < gap:
-            out[cur] = out[prev] + gap
-    return out.tolist()
+def analyse(weights: dict) -> D.MarketData:
+    """Carrega les dades de la cartera. Amb «optimitzar amb tots els productes» hi afegeix un producte per zona,
+    però només els que tenen dades des de l'inici de la teva cartera (per no escurçar el període)."""
+    md = load(list(weights))
+    if md is None:
+        st.stop()
+    if not ss.opt_all:
+        return md
+    extras = [k for k in dict.fromkeys(PR.DEFAULT_BY_ZONE.values()) if k not in weights]
+    mde = load(extras, "ext")
+    if mde is None:
+        return md
+    first_user = md.prices.index[0]
+    keep = list(weights) + [k for k in extras if k == "CASH" or (k in mde.raw and mde.raw[k].index[0] <= first_user)]
+    return load(keep, "all") or md
 
 
-tabs = st.tabs(["📈 Evolució", "🧩 Composició", "📉 Caigudes", "📅 Any a any", "🎯 Risc vs rendiment",
-                "🔗 Correlacions", "🧮 Indicadors", "✅ Fonts"])
+# ---- període ------------------------------------------------------------------------------------------------
+PERIODS = {"Aquest any": "ytd", "1 any": 1, "3 anys": 3, "5 anys": 5, "10 anys": 10, "Tot": None,
+           "🗓️ Un any concret": "year", "📆 Tria dates": "custom"}
 
-# ---- Evolució ---------------------------------------------------------------
-with tabs[0]:
-    fin = base.iloc[-1]
-    best_alt = max(show[1:], key=lambda n: series[n].iloc[-1]) if len(show) > 1 else None
-    extra = ""
-    if best_alt and series[best_alt].iloc[-1] > fin:
-        extra = f" · amb {VICON.get(best_alt, '✨')} {best_alt} n'hauries tingut {money(series[best_alt].iloc[-1], ccy)}"
-    chart_title(f"La teva cartera hauria passat de {money(initial, ccy)} a {money(fin, ccy)}{extra}",
-                "Cada línia és quants diners tindries cada dia. La gruixuda lila és la teva; "
-                "les zones vermelles són les grans crisis del període.")
-    log = st.toggle("Escala logarítmica", value=False,
-                    help="Cada marca de l'eix és el doble de l'anterior: va bé per comparar pujades en %.")
-    fig = go.Figure()
-    add_episodes(fig)
-    fig.add_hline(y=initial, line_dash="dot", line_color="#888", opacity=0.8,
-                  annotation_text="inversió inicial", annotation_position="bottom right",
-                  annotation_font=dict(size=12, color="#888"))
-    for n in show[::-1]:
-        me = n == USER
-        s = series[n]
-        fig.add_scatter(x=s.index, y=s.values, name=vname(n), mode="lines",
-                        line=dict(color=color[n], width=4 if me else 2), opacity=1 if me else 0.8,
-                        hovertemplate="%{y:,.0f} " + EUR)
-    ends = [series[n].iloc[-1] for n in show]
-    ys = np.log10(ends) if log else np.array(ends)
-    span = (np.log10(max(ends + [initial])) - np.log10(min(ends + [initial]))) if log else \
-        (max(ends + [initial]) - min(min(ends), initial))
-    pos = spread_labels(list(ys), span * 0.07 if span > 0 else 1)
-    for n, yv, v in zip(show, pos, ends):
-        fig.add_annotation(x=x1, y=yv, xref="x", yref="y", xanchor="left", showarrow=False, xshift=8,
-                           text=f"<b>{money(v, ccy)}</b> {VICON.get(n, '✨')}",
-                           font=dict(size=13 if n == USER else 12, color=color[n]))
-    fig.update_layout(height=520, showlegend=True, margin=dict(r=130),
-                      legend=dict(orientation="h", y=1.08, x=0, yanchor="bottom", traceorder="reversed"))
-    fig.update_yaxes(title=f"Valor ({EUR})", tickformat=",.0f", ticksuffix=f" {EUR}")
-    if log:
-        fig.update_yaxes(type="log", tick0=np.log10(initial), dtick=np.log10(2))
-    st.plotly_chart(fig, width="stretch")
+if STEP in (2, 3):
+    md = analyse(weights)
+    avail = md.prices[list(weights) + [c for c in md.prices.columns if c not in weights]].dropna()
+    dmin, dmax = avail.index[0], avail.index[-1]
+    max_years = (dmax - dmin).days / 365.25
+    names = {k: prod(k)["name"] for k in md.prices.columns}
+    firsts = {k: md.raw[k].index[0] for k in md.raw if k in weights}
+    limiter = max(firsts, key=firsts.get) if firsts else None
 
-# ---- Composició --------------------------------------------------------------
-with tabs[1]:
-    chart_title("Què canvia a cada alternativa?",
-                "Cada barra és una cartera repartida al 100 %. A la dreta, quants diners tindries avui.")
-    fig = go.Figure()
-    vs = show[::-1]
-    vw = {v.name: v.weights for v in variants}
-    for k in prices.columns:
-        vals = [vw[n].get(k, 0) for n in vs]
-        if not any(vals):
-            continue
-        fig.add_bar(y=[vname(n) for n in vs], x=vals, name=label(k) if k in catalog else names[k],
-                    orientation="h", marker=dict(color=asset_color.get(k, "#8d8d8d"), line=dict(width=1, color="white")),
-                    text=[f"{x:.0%}" if x >= 0.06 else "" for x in vals], textposition="inside",
-                    insidetextanchor="middle", textfont=dict(color="white", size=13),
-                    hovertemplate="%{x:.1%}<extra>" + names[k] + "</extra>")
-    for n in vs:
-        fig.add_annotation(x=1, xref="paper", y=vname(n), xanchor="left", xshift=8, showarrow=False,
-                           text=f"<b>{money(series[n].iloc[-1], ccy)}</b>",
-                           font=dict(size=13, color=color[n]))
-    fig.update_layout(barmode="stack", height=110 + 56 * len(vs), hovermode="closest", bargap=0.3,
-                      margin=dict(r=110), legend=dict(orientation="h", y=1.02, x=0, yanchor="bottom",
-                                                       traceorder="normal"))
-    fig.update_xaxes(tickformat=".0%", range=[0, 1], showgrid=False, showticklabels=False)
-    fig.update_yaxes(showgrid=False)
-    st.plotly_chart(fig, width="stretch")
-
-# ---- Caigudes ----------------------------------------------------------------
-with tabs[2]:
-    dd_user = P.drawdown(base)
-    trough = dd_user.idxmin()
-    peak = dd_user.loc[:trough][dd_user.loc[:trough] >= 0].index[-1]
-    after = dd_user.loc[trough:]
-    rec = after[after >= 0].index[0] if (after >= 0).any() else None
-    months = lambda a, b: max(1, round((b - a).days / 30.44))  # noqa: E731
-    rec_txt = (f"va trigar {months(trough, rec)} mesos a recuperar-se" if rec is not None
-               else "encara no s'ha recuperat del tot")
-    chart_title(f"En el pitjor moment, la teva cartera va arribar a perdre un {-dd_user.min():.0%}",
-                f"Mesura quant perdies respecte al màxim anterior. Va caure del {peak:%d/%m/%Y} al "
-                f"{trough:%d/%m/%Y} i {rec_txt}. Com més petita la zona vermella, més tranquil·la la inversió.")
-    comp = st.segmented_control("Compara amb", show[1:] or ["—"], default=(show[1:] or ["—"])[0],
-                                format_func=lambda n: vname(n) if n in series else n, key="dd_cmp")
-    fig = go.Figure()
-    add_episodes(fig)
-    if comp in series:
-        dd_c = P.drawdown(series[comp])
-        fig.add_scatter(x=dd_c.index, y=dd_c.values, name=vname(comp), mode="lines",
-                        line=dict(color=color[comp], width=2), hovertemplate="%{y:.1%}")
-    fig.add_scatter(x=dd_user.index, y=dd_user.values, name=vname(USER), mode="lines", fill="tozeroy",
-                    line=dict(color=color[USER], width=2.5), fillcolor="rgba(236,70,71,0.18)",
-                    hovertemplate="%{y:.1%}")
-    fig.add_annotation(x=trough, y=dd_user.min(), text=f"Pitjor moment: <b>{dd_user.min():.0%}</b><br>{trough:%m/%Y}",
-                       showarrow=True, arrowhead=2, ax=50, ay=30, font=dict(size=13, color="#c0392b"),
-                       bgcolor="rgba(255,255,255,0.85)")
-    fig.update_layout(height=420, legend=dict(orientation="h", y=1.08, x=0, yanchor="bottom"))
-    fig.update_yaxes(tickformat=".0%", title="Pèrdua des del màxim")
-    st.plotly_chart(fig, width="stretch")
-    # Resum: pitjor caiguda de cada cartera
-    dds = table.loc[show, "Caiguda màxima"].sort_values()
-    fig = go.Figure(go.Bar(y=[vname(n) for n in dds.index], x=dds.values, orientation="h",
-                           marker_color=[color[n] for n in dds.index], text=[f"{v:.0%}" for v in dds.values],
-                           textposition="outside", hovertemplate="%{x:.1%}<extra></extra>"))
-    fig.update_layout(height=80 + 42 * len(dds), hovermode="closest", showlegend=False,
-                      title=dict(text="Pitjor caiguda de cada cartera", font=dict(size=15)),
-                      margin=dict(t=40))
-    fig.update_xaxes(tickformat=".0%", range=[dds.min() * 1.25, 0], showgrid=False)
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    st.plotly_chart(fig, width="stretch")
-
-# ---- Any a any ---------------------------------------------------------------
-with tabs[3]:
-    yr = {}
-    for n in show:
-        s = series[n]
-        y = pd.concat([s.iloc[:1], s.resample("YE").last()]).pct_change().dropna()
-        yr[n] = pd.Series(y.values, index=[d.year for d in y.index])
-    ydf = pd.DataFrame(yr).T
-    cols_lbl = [f"{c}*" if c in (x0.year, x1.year) and not ((c == x0.year and x0.day_of_year < 8) or
-                                                            (c == x1.year and x1.month == 12 and x1.day > 24))
-                else str(c) for c in ydf.columns]
-    pos_years = int((ydf.loc[USER] > 0).sum())
-    chart_title(f"La teva cartera va guanyar {pos_years} de {ydf.shape[1]} anys",
-                "Cada casella és el resultat d'un any: 🟩 verd = va guanyar, 🟥 vermell = va perdre. "
-                "* = any incomplet.")
-    lim = float(np.nanpercentile(np.abs(ydf.values), 95)) or 0.1
-    fig = go.Figure(go.Heatmap(
-        z=ydf.values, x=cols_lbl, y=[vname(n) for n in ydf.index], zmin=-lim, zmax=lim, zmid=0,
-        colorscale=[[0, "#d64545"], [0.5, "#f7f7f7"], [1, "#2a9d55"]], showscale=False,
-        text=[[f"{v:+.0%}" if pd.notna(v) else "" for v in row] for row in ydf.values],
-        texttemplate="%{text}", textfont=dict(size=13), xgap=3, ygap=3,
-        hovertemplate="%{y} · %{x}: %{z:.1%}<extra></extra>"))
-    fig.update_layout(height=90 + 52 * len(ydf), hovermode="closest")
-    fig.update_yaxes(autorange="reversed", showgrid=False)
-    fig.update_xaxes(side="top", showgrid=False, type="category")
-    st.plotly_chart(fig, width="stretch")
-
-# ---- Risc vs rendiment -------------------------------------------------------
-with tabs[4]:
-    r_u = prices[[c for c in universe if c in prices.columns]].pct_change().dropna()
-    ppy = P.periods_per_year(prices.index)
-    chart_title("Quin risc vas prendre per cada euro guanyat?",
-                "Cap a la dreta = més sotracs; cap amunt = més rendiment. "
-                "El millor lloc és a dalt a l'esquerra. Els punts grisos són altres combinacions possibles.")
-    fig = go.Figure()
-    if r_u.shape[1] > 1:
-        rp = P.random_portfolios(r_u, n=5000, rf=rf)
-        fig.add_scatter(x=rp["vol"], y=rp["ret"], mode="markers", name="Altres combinacions",
-                        marker=dict(size=4, color="rgba(140,140,160,0.18)"), hoverinfo="skip", showlegend=False)
-    # mateix càlcul que el núvol de punts (pesos fixos sobre rendiments diaris) perquè siguin comparables
-    r_all = prices.pct_change().dropna()
-    mu_all, cov_all = r_all.mean() * ppy, r_all.cov() * ppy
-    pts = {}
-    for n in show:
-        w = pd.Series(vw[n]).reindex(r_all.columns).fillna(0)
-        pts[n] = (float(np.sqrt(w @ cov_all @ w)), float(w @ mu_all))
-    for n in show[::-1]:
-        xv, yv = pts[n]
-        me = n == USER
-        fig.add_scatter(x=[xv], y=[yv], mode="markers", name=vname(n), showlegend=False,
-                        marker=dict(size=24 if me else 15, color=color[n], line=dict(width=2.5, color="white")),
-                        hovertemplate=f"{n}<br>Risc (volatilitat): %{{x:.1%}}<br>Rendiment mitjà: %{{y:.1%}}<extra></extra>")
-    # etiquetes amb fletxa, repartides amunt i avall perquè no es trepitgin
-    offsets = [(70, -45), (70, 45), (-80, -40), (-80, 45), (110, -80), (110, 80), (-120, -80), (-120, 80), (0, -95)]
-    for i, n in enumerate(sorted(pts, key=lambda k: pts[k][1], reverse=True)):
-        ax, ay = offsets[i % len(offsets)]
-        fig.add_annotation(x=pts[n][0], y=pts[n][1], ax=ax, ay=ay, showarrow=True, arrowhead=0,
-                           arrowcolor=color[n], arrowwidth=1.5, standoff=8,
-                           text=f"<b>{vname(n)}</b>" if n == USER else vname(n),
-                           font=dict(size=14 if n == USER else 12, color=color[n]),
-                           bgcolor="rgba(255,255,255,0.85)", borderpad=2)
-    fig.add_annotation(xref="paper", yref="paper", x=0.01, y=0.99, showarrow=False, xanchor="left",
-                       text="😊 Menys risc, més rendiment", font=dict(size=13, color="#2a9d55"))
-    fig.add_annotation(xref="paper", yref="paper", x=0.99, y=0.01, showarrow=False, xanchor="right",
-                       text="😬 Més risc, menys rendiment", font=dict(size=13, color="#d64545"))
-    fig.update_layout(height=520, hovermode="closest", margin=dict(r=40))
-    fig.update_xaxes(title="Risc: com de fort puja i baixa (volatilitat anual) →", tickformat=".0%",
-                     showgrid=True, gridcolor=GRID)
-    fig.update_yaxes(title="Rendiment mitjà anual →", tickformat=".0%")
-    st.plotly_chart(fig, width="stretch")
-
-# ---- Correlacions ------------------------------------------------------------
-with tabs[5]:
-    cc = [c for c in prices.columns if c != "CASH"]
-    if len(cc) > 1:
-        corr = P.correlation(prices[cc])
-        short = [f"{ICON.get(c, '📌')} {names[c].split(' (')[0]}" for c in corr.columns]
-        z = corr.values.copy()
-        z[np.triu_indices_from(z)] = np.nan
-        tri = corr.where(~np.triu(np.ones(corr.shape, dtype=bool)))
-        pair = tri.stack().idxmin() if tri.stack().size else None
-        best = (f"Els que menys es mouen junts: {names[pair[0]]} i {names[pair[1]]} "
-                f"({tri.stack().min():.2f}).".replace(".", ",", 1) if pair else "")
-        chart_title("Quins actius es mouen junts?",
-                    "1 = pugen i baixen alhora · 0 = no tenen relació · −1 = fan el contrari. "
-                    "Combinar actius poc relacionats (blau) redueix el risc. " + best)
-        fig = go.Figure(go.Heatmap(
-            z=z[1:, :-1], x=short[:-1], y=short[1:], zmin=-1, zmax=1, zmid=0,
-            colorscale=[[0, "#257de0"], [0.5, "#f7f7f7"], [1, "#d64545"]], showscale=False, xgap=3, ygap=3,
-            text=[[f"{v:.2f}".replace(".", ",") if pd.notna(v) else "" for v in row] for row in z[1:, :-1]],
-            texttemplate="%{text}", textfont=dict(size=14),
-            hovertemplate="%{y} i %{x}: %{z:.2f}<extra></extra>"))
-        fig.update_layout(height=120 + 60 * (len(cc) - 1), hovermode="closest")
-        fig.update_xaxes(showgrid=False)
-        fig.update_yaxes(showgrid=False, autorange="reversed")
-        st.plotly_chart(fig, width="stretch")
+    if STEP == 2:
+        st.subheader("📊 Resultats: com hauria anat?")
+        per_opts = [p for p, y in PERIODS.items() if not isinstance(y, int) or y <= max_years]
+        if ss.period not in per_opts:
+            ss.period = "Tot"
+        lim_txt = (f" Les dades comencen el {mes(dmin)} perquè és quan comença "
+                   f"**{names.get(limiter, limiter)}**." if limiter else "")
+        ss.period = st.segmented_control("📅 Període", per_opts, default=ss.period, required=True, key="per_w")
+        ss.opt_all = st.toggle("Optimitzar amb tots els productes", value=ss.opt_all,
+                               help="Les carteres de mínima volatilitat i màxim Sharpe poden triar també productes "
+                                    "que no tens (un per zona).")
+        st.caption(f"Es pot analitzar del {mes(dmin)} al {mes(dmax)}.{lim_txt} "
+                   f"Bròker: **{broker.name}** · Import: **{money(initial)}** · Rebalanceig: "
+                   f"**{ss.profile['rebalance'].lower()}** (es canvia al pas 1).")
+    kind = PERIODS.get(ss.period)
+    end = dmax
+    if kind == "custom":
+        months = pd.period_range(dmin, dmax, freq="M")
+        labels = [mes(m.start_time) for m in months]
+        default_from = mes(max(dmin, dmax - pd.DateOffset(years=5)))
+        rng = ss.get("range_v", (default_from if default_from in labels else labels[0], labels[-1]))
+        if rng[0] not in labels or rng[1] not in labels:
+            rng = (labels[0], labels[-1])
+        if STEP == 2:
+            rng = st.select_slider("📆 Des de … fins a …", options=labels, value=rng, key="range_w")
+        ss.range_v = rng
+        start = max(months[labels.index(rng[0])].start_time, dmin)
+        end = min(months[labels.index(rng[1])].end_time, dmax)
+    elif kind == "year":
+        years = [y for y in range(dmin.year, dmax.year + 1)
+                 if (min(pd.Timestamp(f"{y}-12-31"), dmax) - max(pd.Timestamp(f"{y}-01-01"), dmin)).days >= 90]
+        full = [y for y in years if y < dmax.year]
+        yv = ss.get("year_v", (full or years)[-1])
+        if yv not in years:
+            yv = (full or years)[-1]
+        if STEP == 2:
+            yv = st.pills("Quin any?", years[::-1], default=yv, required=True, key="year_w")
+        ss.year_v = yv
+        start = max(pd.Timestamp(f"{yv}-01-01"), dmin)
+        end = min(pd.Timestamp(f"{yv}-12-31"), dmax)
+    elif kind == "ytd":
+        start = max(pd.Timestamp(f"{dmax.year}-01-01"), dmin)
     else:
-        st.info("Calen almenys dos actius.")
+        start = dmin if kind is None else max(dmin, dmax - pd.DateOffset(years=kind))
+    prices = avail.loc[start:end]
+    if len(prices) < 60:
+        st.error("El període és massa curt: tria com a mínim uns 3 mesos.", icon="📅")
+        st.stop()
+    SHORT = kind in ("ytd", "year") or (prices.index[-1] - prices.index[0]).days < 365
 
-with tabs[6]:
-    PCT_COLS = ["Rendibilitat total", "Rendibilitat anual (CAGR)", "Volatilitat anual", "Caiguda màxima",
-                "VaR 95% diari", "CVaR 95% diari", "Millor any", "Pitjor any",
-                "Supera la teva (finestres d'1 any)"]
-    t = table.drop(columns="hindsight")
-    t.index = [vname(n) for n in t.index]
-    fmt = {c: "{:.1%}" for c in PCT_COLS}
-    fmt.update({"Valor final": "{:,.0f}", "Sharpe": "{:.2f}", "Sortino": "{:.2f}", "Calmar": "{:.2f}"})
-    st.dataframe(t.style.format(fmt, na_rep="—"), width="stretch")
-    with st.popover("ℹ️ Què vol dir cada indicador?"):
+    allp = all_products()
+    crypto = [k for k in prices.columns if allp[k]["cat"] == "₿ Cripto"]
+    universe = list(prices.columns) if ss.opt_all else list(weights)
+    variants = P.build_variants(weights, prices, crypto, rf=rf, optimize_universe=universe)
+
+    # ---- La meva variant ----------------------------------------------------------------------------------
+    _wn = P.normalize(weights)
+    seed = {k: int(round(_wn.get(k, 0) * 100)) for k in prices.columns}
+    if STEP == 2:
+        with st.expander("🎛️ Crea la teva pròpia variant: què passaria si canviessis els %?", expanded=any(ss.variant.get(k, seed[k]) != seed[k] for k in prices.columns)):
+            st.caption("Parteix dels % de la teva cartera. Mou-ne algun (p. ex. treu l'or o posa-hi més bons) i la "
+                       "variant apareix a **tots** els gràfics i al rànquing com a 🎛️ «La meva variant», per veure "
+                       "si el canvi hauria millorat el resultat.")
+            vc = st.columns(min(len(prices.columns), 4))
+            for i, k in enumerate(prices.columns):
+                key = f"cw_{k}"
+                ss.setdefault(key, int(ss.variant.get(k, seed[k])))
+                vc[i % len(vc)].slider(short(k), 0, 100, key=key, format="%d %%")
+            ss.variant = {k: ss[f"cw_{k}"] for k in prices.columns}
+            if st.button("↩️ Torna a començar la variant"):
+                for k in prices.columns:
+                    ss.pop(f"cw_{k}", None)
+                ss.variant = {}
+                st.rerun()
+    var_w = {k: v for k, v in ss.variant.items() if v > 0 and k in prices.columns}
+    touched = any(ss.variant.get(k, seed[k]) != seed[k] for k in prices.columns)
+    if var_w and touched:
+        variants.append(P.Variant(MINE, P.normalize(var_w), "La variant que has creat tu (els teus % reescalats a 100 %)."))
+
+    # ---- Càlculs amb comissions -------------------------------------------------------------------------
+    color = {v.name: VCOLOR.get(v.name, PALETTE[i % len(PALETTE)]) for i, v in enumerate(variants)}
+    series, costs = {}, {}
+    for v in variants:
+        series[v.name], costs[v.name] = P.simulate(prices, v.weights, rebalance, initial, broker, allp,
+                                                   float(ss.profile["crypto_pct"]) / 100)
+    base = series[USER]
+    rows = []
+    for v in variants:
+        m = P.metrics(series[v.name], rf)
+        m["Supera la teva (finestres d'1 any)"] = (np.nan if v.name == USER
+                                                    else P.rolling_win_rate(series[v.name], base, 365))
+        m["Comissions (€)"] = sum(costs[v.name].values())
+        rows.append({"Cartera": v.name, "Composició": P.describe_weights(v.weights, {k: short(k) for k in v.weights}),
+                     "hindsight": v.hindsight, **m})
+    table = pd.DataFrame(rows).set_index("Cartera")
+    vw = {v.name: v.weights for v in variants}
+
+    def vname(n: str) -> str:
+        return f"{VICON.get(n, '✨')} {n}{' *' if table.loc[n, 'hindsight'] else ''}"
+
+    asset_color = {k: ASSET_COLORS[i % len(ASSET_COLORS)] for i, k in enumerate(prices.columns)}
+    x0, x1 = prices.index[0], prices.index[-1]
+    _yrs = (x1 - x0).days / 365.25
+    um = table.loc[USER]
+
+# =========================================================================== #
+# 3 · RESULTATS
+# =========================================================================== #
+if STEP == 2:
+    _dur = f"{_yrs:.0f} anys" if _yrs >= 1.5 else ("1 any" if _yrs >= 0.95 else f"{round(_yrs * 12)} mesos")
+    st.markdown(f"#### Del {mes(x0)} al {mes(x1)} · {_dur}",
+                help=f"Exactament del {x0:%d/%m/%Y} al {x1:%d/%m/%Y}. La inversió es fa el primer dia.")
+    if SHORT:
+        st.info("Període curt (un any o menys): es mostra el **rendiment del període** en lloc de l'anual.", icon="💡")
+    monthly = base.resample("ME").last()
+    spark_value = monthly.round(0).tolist()
+    spark_year = (pd.concat([base.iloc[:1], base.resample("YE").last()]).pct_change().dropna() * 100).round(1).tolist()
+    spark_vol = (base.pct_change().rolling(63).std() * np.sqrt(252) * 100).resample("ME").last().dropna().round(1).tolist()
+    spark_dd = (P.drawdown(base).resample("ME").min() * 100).round(1).tolist()
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("💰 Valor final", money(um["Valor final"]), pct(um["Rendibilitat total"]),
+              border=True, chart_data=spark_value, chart_type="area",
+              help=f"Ja descomptades les comissions de {broker.name}: {money2(um['Comissions (€)'])}.")
+    if SHORT:
+        k2.metric("📈 Rendiment del període", pct(um["Rendibilitat total"]), "no anualitzat",
+                  delta_color="off", delta_arrow="off", border=True, chart_data=spark_value, chart_type="line")
+    else:
+        k2.metric("📈 Rendiment anual", pct(um["Rendibilitat anual (CAGR)"]), f"millor any {pct(um['Millor any'], 0)}",
+                  border=True, chart_data=spark_year, chart_type="bar",
+                  help="CAGR: creixement mitjà compost per any. Barres: rendiment de cada any natural.")
+    k3.metric("🎢 Volatilitat", pct(um["Volatilitat anual"]),
+              "anualitzada" if SHORT else f"pitjor any {pct(um['Pitjor any'], 0)}",
+              delta_color="off", delta_arrow="off", border=True, chart_data=spark_vol, chart_type="line",
+              help="Com de fort puja i baixa la cartera (anual).")
+    k4.metric("📉 Pitjor caiguda", pct(um["Caiguda màxima"]), "des del màxim", delta_color="off",
+              delta_arrow="off", border=True, chart_data=spark_dd, chart_type="area",
+              help="La pèrdua més gran des d'un màxim fins al mínim següent.")
+
+    # ---- Rànquing -----------------------------------------------------------------------------------------
+    st.markdown("#### 🏆 Rànquing: la teva cartera contra les alternatives")
+    st.caption("Agafem la teva cartera i en fem versions diferents (amb els mateixos productes o d'altres) per "
+               "respondre una pregunta: **amb una altra combinació, hauries guanyat més o hauries patit menys?** "
+               "Tria el criteri d'ordenació. Totes paguen les mateixes comissions del teu bròker.")
+    crit = {"💰 Més diners al final": ("Valor final", False),
+            "🎯 Millor rendiment per unitat de risc (Sharpe)": ("Sharpe", False),
+            "🛡️ Menys caiguda": ("Caiguda màxima", False)}
+    rank_by = st.segmented_control("Ordenar per", list(crit), default=list(crit)[0], required=True,
+                                   label_visibility="collapsed")
+    col_rank = crit[rank_by]
+    ranked = table.sort_values(col_rank[0], ascending=col_rank[1])
+    user_pos = list(ranked.index).index(USER) + 1
+    medals = ["🥇", "🥈", "🥉"]
+    pc = st.columns(3)
+    for i, n in enumerate(ranked.index[:3]):
+        r = ranked.loc[n]
+        diff = r["Valor final"] - um["Valor final"]
+        with pc[i].container(border=True):
+            st.html(f"<div class='podium'>{medals[i]}</div>")
+            st.markdown(f"<div style='text-align:center' class='big'>{vname(n)}</div>", unsafe_allow_html=True)
+            st.markdown(f"<div style='text-align:center'><b>{money(r['Valor final'])}</b> · "
+                        f"{pct(r['Rendibilitat total'] if SHORT else r['Rendibilitat anual (CAGR)'])}"
+                        f"{' en el període' if SHORT else '/any'} · caiguda {pct(r['Caiguda màxima'], 0)}<br>"
+                        f"<span class='muted'>{'és la teva!' if n == USER else (('+' if diff >= 0 else '−') + money(abs(diff)) + ' vs la teva')}"
+                        f"</span></div>", unsafe_allow_html=True)
+    rk = ranked[["Valor final", "Rendibilitat anual (CAGR)", "Volatilitat anual", "Caiguda màxima", "Sharpe",
+                 "Comissions (€)", "Composició"]].copy()
+    rk.insert(0, "Posició", range(1, len(rk) + 1))
+    rk.index = [vname(n) for n in rk.index]
+    st.caption(f"👤 La teva cartera queda **{user_pos}a de {len(ranked)}**. "
+               "\\* = calculada coneixent el resultat (a posteriori): mostra el millor possible, no és una predicció.")
+    with st.expander("📋 Rànquing complet i què és cada alternativa", expanded=MINE in table.index):
+        st.dataframe(rk.style.format(decimal=",", thousands=".", formatter={"Valor final": "{:,.0f} €", "Rendibilitat anual (CAGR)": "{:.1%}",
+                                      "Volatilitat anual": "{:.1%}", "Caiguda màxima": "{:.1%}", "Sharpe": "{:.2f}",
+                                      "Comissions (€)": "{:,.0f} €"}), width="stretch")
         st.markdown("""
+- 👤 **La teva cartera**: els productes i % que has triat.
+- 🙅 **Sense cripto** / 🌱 **10 %** / 🚀 **20 % en cripto**: la teva cartera amb més o menys cripto (la resta manté les proporcions).
+- ⚖️ **Equiponderada**: el mateix % per a cada producte que tens.
+- 🧘 **Paritat de risc**: més pes als productes que es mouen menys, perquè cada un aporti el mateix risc.
+- 🛡️ **Mínima volatilitat** \\*: entre 15.000 combinacions possibles, la que menys es va moure en aquest període.
+- 🎯 **Màxim Sharpe** \\*: la combinació que va donar més rendiment per cada unitat de risc en aquest període.
+- 🎛️ **La meva variant**: la que crees tu amb els lliscadors de dalt.
+""")
+
+    # ---- Gràfics ------------------------------------------------------------------------------------------
+    others = [n for n in series if n != USER]
+    top3 = [n for n in table.drop(USER).sort_values("Valor final", ascending=False).index[:3]]
+    default_show = top3 + ([MINE] if MINE in others and MINE not in top3 else [])
+    st.markdown("#### 📊 Explora els resultats")
+    show = st.pills("Compara la teva cartera amb", others, selection_mode="multi", default=default_show,
+                    format_func=vname, key=f"show_{'_'.join(others)}",
+                    help="Per defecte, les 3 alternatives que més haurien guanyat (i la teva variant si n'has fet).")
+    show = [USER] + [n for n in others if n in (show or [])]
+    EPISODES = [("Crash punt-com", "2000-03-24", "2002-10-09"), ("Crisi financera", "2007-10-09", "2009-03-09"),
+                ("COVID-19", "2020-02-19", "2020-03-23"), ("Inflació i pujada de tipus", "2022-01-03", "2022-10-12")]
+
+    def chart_title(title: str, how: str) -> None:
+        st.markdown(f"##### {title}")
+        st.caption(how)
+
+    def add_episodes(fig: go.Figure) -> None:
+        for txt, a, b in EPISODES:
+            a, b = pd.Timestamp(a), pd.Timestamp(b)
+            if b < x0 or a > x1:
+                continue
+            fig.add_vrect(x0=max(a, x0), x1=min(b, x1), fillcolor="#ec4647", opacity=0.07, line_width=0,
+                          annotation_text=txt, annotation_position="top left",
+                          annotation_font=dict(size=12, color="#c0392b"))
+
+    def spread_labels(values: list[float], gap: float) -> list[float]:
+        order = np.argsort(values)
+        out = np.array(values, dtype=float)
+        for i in range(1, len(order)):
+            prev, cur = order[i - 1], order[i]
+            if out[cur] - out[prev] < gap:
+                out[cur] = out[prev] + gap
+        return out.tolist()
+
+    tabs = st.tabs(["📈 Evolució", "🧾 Productes de cada cartera", "💸 Comissions", "📉 Caigudes", "📅 Any a any",
+                    "🎯 Risc vs rendiment", "🔗 Correlacions", "🧮 Indicadors", "✅ Fonts"])
+
+    with tabs[0]:
+        fin = base.iloc[-1]
+        best_alt = max(show[1:], key=lambda n: series[n].iloc[-1]) if len(show) > 1 else None
+        extra = ""
+        if best_alt and series[best_alt].iloc[-1] > fin:
+            extra = f" · amb {VICON.get(best_alt, '✨')} {best_alt} n'hauries tingut {money(series[best_alt].iloc[-1])}"
+        chart_title(f"La teva cartera hauria passat de {money(initial)} a {money(fin)}{extra}",
+                    "Cada línia és quants diners tindries cada dia, ja descomptades les comissions. La gruixuda lila "
+                    "és la teva; les zones vermelles són les grans crisis del període.")
+        log = st.toggle("Escala logarítmica", value=False)
+        fig = go.Figure()
+        add_episodes(fig)
+        fig.add_hline(y=initial, line_dash="dot", line_color="#888", opacity=0.8, annotation_text="inversió inicial",
+                      annotation_position="bottom right", annotation_font=dict(size=12, color="#888"))
+        for n in show[::-1]:
+            me = n == USER
+            s = series[n]
+            fig.add_scatter(x=s.index, y=s.values, name=vname(n), mode="lines",
+                            line=dict(color=color[n], width=4 if me else 2), opacity=1 if me else 0.8,
+                            hovertemplate="%{y:,.0f} €")
+        ends = [series[n].iloc[-1] for n in show]
+        ys = np.log10(ends) if log else np.array(ends)
+        span = (np.log10(max(ends + [initial])) - np.log10(min(ends + [initial]))) if log else \
+            (max(ends + [initial]) - min(min(ends), initial))
+        lpos = spread_labels(list(ys), span * 0.07 if span > 0 else 1)
+        for n, yv, v in zip(show, lpos, ends):
+            fig.add_annotation(x=x1, y=yv, xref="x", yref="y", xanchor="left", showarrow=False, xshift=8,
+                               text=f"<b>{money(v)}</b> {VICON.get(n, '✨')}",
+                               font=dict(size=13 if n == USER else 12, color=color[n]))
+        fig.update_layout(height=520, showlegend=True, margin=dict(r=130),
+                          legend=dict(orientation="h", y=1.08, x=0, yanchor="bottom", traceorder="reversed"))
+        fig.update_yaxes(title="Valor (€)", tickformat=",.0f", ticksuffix=" €")
+        if log:
+            fig.update_yaxes(type="log", tick0=np.log10(initial), dtick=np.log10(2))
+        st.plotly_chart(fig, width="stretch")
+
+    with tabs[1]:
+        chart_title("Quins productes concrets té cada cartera?",
+                    "Cada barra és una cartera repartida al 100 %. A sota, el detall: gestora, ISIN i % de cada "
+                    "producte. Les optimitzades (\\*) trien entre els productes de la teva cartera, o entre un "
+                    "producte per zona si actives «Optimitzar amb tots els productes».")
+        fig = go.Figure()
+        vs = show[::-1]
+        for k in prices.columns:
+            vals = [vw[n].get(k, 0) for n in vs]
+            if not any(vals):
+                continue
+            fig.add_bar(y=[vname(n) for n in vs], x=vals, name=short(k), orientation="h",
+                        marker=dict(color=asset_color.get(k, "#8d8d8d"), line=dict(width=1, color="white")),
+                        text=[f"{x:.0%}" if x >= 0.06 else "" for x in vals], textposition="inside",
+                        insidetextanchor="middle", textfont=dict(color="white", size=13),
+                        hovertemplate="%{x:.1%}<extra>" + names[k] + "</extra>")
+        for n in vs:
+            fig.add_annotation(x=1, xref="paper", y=vname(n), xanchor="left", xshift=8, showarrow=False,
+                               text=f"<b>{money(series[n].iloc[-1])}</b>", font=dict(size=13, color=color[n]))
+        fig.update_layout(barmode="stack", height=110 + 56 * len(vs), hovermode="closest", bargap=0.3,
+                          margin=dict(r=110), legend=dict(orientation="h", y=1.02, x=0, yanchor="bottom"))
+        fig.update_xaxes(tickformat=".0%", range=[0, 1], showgrid=False, showticklabels=False)
+        fig.update_yaxes(showgrid=False)
+        st.plotly_chart(fig, width="stretch")
+        sel = st.selectbox("Detall de la cartera", list(series), format_func=vname)
+        det = pd.DataFrame([{"%": w, "Producte": prod(k)["name"], "Gestora": prod(k)["manager"],
+                             "ISIN": prod(k)["isin"], "Codi Yahoo": prod(k)["yahoo"] or "—",
+                             "Borsa": PR.MARKET_NAME.get(prod(k)["market"], prod(k)["market"]),
+                             "TER": (prod(k)["ter"] / 100 if prod(k).get("ter") is not None else np.nan)}
+                            for k, w in sorted(vw[sel].items(), key=lambda x: -x[1])])
+        st.dataframe(det.style.format(decimal=",", thousands=".", formatter={"%": "{:.1%}", "TER": "{:.2%}"}, na_rep="—"), width="stretch", hide_index=True)
+        st.caption(next(v.note for v in variants if v.name == sel))
+
+    with tabs[2]:
+        cb = pd.DataFrame(costs).T.loc[show]
+        cb["Total"] = cb.sum(axis=1)
+        chart_title(f"Quant t'haurien costat les comissions de {broker.name}?",
+                    "Compra inicial, compres i vendes de cada rebalanceig, custòdia i connectivitat. Ja estan "
+                    "descomptades a tots els resultats. El TER dels productes ja està inclòs al seu preu.")
+        if broker.key == "none":
+            st.info("Has triat «Sense comissions». Tria un bròker al pas 1 per veure'n l'efecte.")
+        if broker.key in ("degiro", "caixabank") and any(allp[k]["market"] == "FUND" for k in prices.columns):
+            st.warning(f"{broker.name} no publica a la seva pàgina de tarifes la comissió per comprar aquests fons "
+                       "indexats: es calculen sense comissió de compra. Normalment es compren a MyInvestor.", icon="⚠️")
+        if any(allp[k]["market"] == "CRYPTO" for k in prices.columns):
+            st.caption(f"₿ La cripto es calcula amb una comissió d'exchange del "
+                       f"{num(float(ss.profile['crypto_pct']), 2)} % (es canvia al pas 1, opcions avançades).")
+        cbs = cb.copy()
+        cbs.index = [vname(n) for n in cbs.index]
+        st.dataframe(cbs.style.format(decimal=",", thousands=".", formatter="{:,.2f} €"), width="stretch")
+        ter_user = PR.weighted_ter(weights, allp)
+        st.caption(f"TER mitjà de la teva cartera: **{pct(ter_user, 2)} l'any** ≈ {money(ter_user * base.mean() * _yrs)} "
+                   "en tot el període (ja inclòs en el preu de cada producte; no es torna a restar).")
+        st.markdown("##### 🏦 La mateixa cartera a cada bròker")
+        bt = []
+        for bk, b in C.BROKERS.items():
+            s_b, c_b = P.simulate(prices, weights, rebalance, initial, b, allp, float(ss.profile["crypto_pct"]) / 100)
+            mm = P.metrics(s_b, rf)
+            bt.append({"Bròker": b.name, "Valor final": s_b.iloc[-1], "Comissions totals": sum(c_b.values()),
+                       "Rendiment anual": mm["Rendibilitat anual (CAGR)"], **{k: v for k, v in c_b.items()}})
+        bt = pd.DataFrame(bt).sort_values("Valor final", ascending=False)
+        st.dataframe(bt.style.format(decimal=",", thousands=".", formatter={"Valor final": "{:,.0f} €", "Comissions totals": "{:,.2f} €",
+                                      "Rendiment anual": "{:.2%}", "Compra inicial": "{:,.2f} €",
+                                      "Rebalanceigs": "{:,.2f} €", "Custòdia": "{:,.2f} €",
+                                      "Connectivitat": "{:,.2f} €"}), width="stretch", hide_index=True)
+        with st.popover("ℹ️ Tarifes que es fan servir i fonts"):
+            for b in C.BROKERS.values():
+                if b.key == "none":
+                    continue
+                st.markdown(f"**{b.name}** · [web]({b.url})  \n{b.verified}")
+                for u in b.unverified:
+                    st.caption(f"⚠️ {u}")
+            st.caption("Consultat el 19/12/2026. No inclou impostos (IRPF sobre plusvàlues) ni el diferencial de "
+                       "compra-venda.")
+
+    with tabs[3]:
+        dd_user = P.drawdown(base)
+        trough = dd_user.idxmin()
+        peak = dd_user.loc[:trough][dd_user.loc[:trough] >= 0].index[-1]
+        after = dd_user.loc[trough:]
+        rec = after[after >= 0].index[0] if (after >= 0).any() else None
+        nmonths = lambda a, b: max(1, round((b - a).days / 30.44))  # noqa: E731
+        rec_txt = f"va trigar {nmonths(trough, rec)} mesos a recuperar-se" if rec is not None else "encara no s'ha recuperat del tot"
+        chart_title(f"En el pitjor moment, la teva cartera va arribar a perdre un {-dd_user.min():.0%}",
+                    f"Quant perdies respecte al màxim anterior. Va caure del {peak:%d/%m/%Y} al {trough:%d/%m/%Y} i "
+                    f"{rec_txt}.")
+        comp = st.segmented_control("Compara amb", show[1:] or ["—"], default=(show[1:] or ["—"])[0],
+                                    format_func=lambda n: vname(n) if n in series else n, key="dd_cmp")
+        fig = go.Figure()
+        add_episodes(fig)
+        if comp in series:
+            dd_c = P.drawdown(series[comp])
+            fig.add_scatter(x=dd_c.index, y=dd_c.values, name=vname(comp), mode="lines",
+                            line=dict(color=color[comp], width=2), hovertemplate="%{y:.1%}")
+        fig.add_scatter(x=dd_user.index, y=dd_user.values, name=vname(USER), mode="lines", fill="tozeroy",
+                        line=dict(color=color[USER], width=2.5), fillcolor="rgba(236,70,71,0.18)", hovertemplate="%{y:.1%}")
+        fig.add_annotation(x=trough, y=dd_user.min(), text=f"Pitjor moment: <b>{dd_user.min():.0%}</b><br>{trough:%m/%Y}",
+                           showarrow=True, arrowhead=2, ax=50, ay=30, font=dict(size=13, color="#c0392b"),
+                           bgcolor="rgba(255,255,255,0.85)")
+        fig.update_layout(height=420, legend=dict(orientation="h", y=1.08, x=0, yanchor="bottom"))
+        fig.update_yaxes(tickformat=".0%", title="Pèrdua des del màxim")
+        st.plotly_chart(fig, width="stretch")
+
+    with tabs[4]:
+        yr = {}
+        for n in show:
+            s = series[n]
+            y = pd.concat([s.iloc[:1], s.resample("YE").last()]).pct_change().dropna()
+            yr[n] = pd.Series(y.values, index=[d.year for d in y.index])
+        ydf = pd.DataFrame(yr).T
+        cols_lbl = [f"{c}*" if c in (x0.year, x1.year) and not ((c == x0.year and x0.day_of_year < 8) or
+                                                                (c == x1.year and x1.month == 12 and x1.day > 24))
+                    else str(c) for c in ydf.columns]
+        pos_years = int((ydf.loc[USER] > 0).sum())
+        chart_title(f"La teva cartera va guanyar {pos_years} de {ydf.shape[1]} anys",
+                    "🟩 verd = va guanyar, 🟥 vermell = va perdre. * = any incomplet.")
+        lim = float(np.nanpercentile(np.abs(ydf.values), 95)) or 0.1
+        fig = go.Figure(go.Heatmap(
+            z=ydf.values, x=cols_lbl, y=[vname(n) for n in ydf.index], zmin=-lim, zmax=lim, zmid=0,
+            colorscale=[[0, "#d64545"], [0.5, "#f7f7f7"], [1, "#2a9d55"]], showscale=False,
+            text=[[f"{v:+.0%}" if pd.notna(v) else "" for v in row] for row in ydf.values],
+            texttemplate="%{text}", textfont=dict(size=13), xgap=3, ygap=3,
+            hovertemplate="%{y} · %{x}: %{z:.1%}<extra></extra>"))
+        fig.update_layout(height=90 + 52 * len(ydf), hovermode="closest")
+        fig.update_yaxes(autorange="reversed", showgrid=False)
+        fig.update_xaxes(side="top", showgrid=False, type="category")
+        st.plotly_chart(fig, width="stretch")
+
+    with tabs[5]:
+        r_u = prices[[c for c in universe if c in prices.columns]].pct_change().dropna()
+        ppy = P.periods_per_year(prices.index)
+        chart_title("Quin risc vas prendre per cada euro guanyat?",
+                    "Cap a la dreta = més sotracs; cap amunt = més rendiment. El millor lloc és a dalt a l'esquerra. "
+                    "Els punts grisos són altres combinacions possibles dels mateixos productes.")
+        fig = go.Figure()
+        if r_u.shape[1] > 1:
+            rp = P.random_portfolios(r_u, n=5000, rf=rf)
+            fig.add_scatter(x=rp["vol"], y=rp["ret"], mode="markers", marker=dict(size=4, color="rgba(140,140,160,0.18)"),
+                            hoverinfo="skip", showlegend=False)
+        r_all = prices.pct_change().dropna()
+        mu_all, cov_all = r_all.mean() * ppy, r_all.cov() * ppy
+        pts = {}
+        for n in show:
+            w = pd.Series(vw[n]).reindex(r_all.columns).fillna(0)
+            pts[n] = (float(np.sqrt(w @ cov_all @ w)), float(w @ mu_all))
+        for n in show[::-1]:
+            xv, yv = pts[n]
+            me = n == USER
+            fig.add_scatter(x=[xv], y=[yv], mode="markers", name=vname(n), showlegend=False,
+                            marker=dict(size=24 if me else 15, color=color[n], line=dict(width=2.5, color="white")),
+                            hovertemplate=f"{n}<br>Risc: %{{x:.1%}}<br>Rendiment mitjà: %{{y:.1%}}<extra></extra>")
+        offsets = [(70, -45), (70, 45), (-80, -40), (-80, 45), (110, -80), (110, 80), (-120, -80), (-120, 80), (0, -95)]
+        for i, n in enumerate(sorted(pts, key=lambda k: pts[k][1], reverse=True)):
+            ax, ay = offsets[i % len(offsets)]
+            fig.add_annotation(x=pts[n][0], y=pts[n][1], ax=ax, ay=ay, showarrow=True, arrowhead=0,
+                               arrowcolor=color[n], arrowwidth=1.5, standoff=8,
+                               text=f"<b>{vname(n)}</b>" if n == USER else vname(n),
+                               font=dict(size=14 if n == USER else 12, color=color[n]),
+                               bgcolor="rgba(255,255,255,0.85)", borderpad=2)
+        fig.update_layout(height=520, hovermode="closest", margin=dict(r=40))
+        fig.update_xaxes(title="Risc: volatilitat anual →", tickformat=".0%", showgrid=True, gridcolor=GRID)
+        fig.update_yaxes(title="Rendiment mitjà anual →", tickformat=".0%")
+        st.plotly_chart(fig, width="stretch")
+
+    with tabs[6]:
+        cc = [c for c in prices.columns if c != "CASH"]
+        if len(cc) > 1:
+            corr = P.correlation(prices[cc])
+            sh = [short(c) for c in corr.columns]
+            z = corr.values.copy()
+            z[np.triu_indices_from(z)] = np.nan
+            chart_title("Quins productes es mouen junts?",
+                        "1 = pugen i baixen alhora · 0 = no tenen relació · −1 = fan el contrari. Combinar productes "
+                        "poc relacionats (blau) redueix el risc.")
+            fig = go.Figure(go.Heatmap(
+                z=z[1:, :-1], x=sh[:-1], y=sh[1:], zmin=-1, zmax=1, zmid=0,
+                colorscale=[[0, "#257de0"], [0.5, "#f7f7f7"], [1, "#d64545"]], showscale=False, xgap=3, ygap=3,
+                text=[[f"{v:.2f}".replace(".", ",") if pd.notna(v) else "" for v in row] for row in z[1:, :-1]],
+                texttemplate="%{text}", textfont=dict(size=14), hovertemplate="%{y} i %{x}: %{z:.2f}<extra></extra>"))
+            fig.update_layout(height=120 + 60 * (len(cc) - 1), hovermode="closest")
+            fig.update_yaxes(showgrid=False, autorange="reversed")
+            st.plotly_chart(fig, width="stretch")
+        else:
+            st.info("Calen almenys dos productes.")
+
+    with tabs[7]:
+        PCT_COLS = ["Rendibilitat total", "Rendibilitat anual (CAGR)", "Volatilitat anual", "Caiguda màxima",
+                    "VaR 95% diari", "CVaR 95% diari", "Millor any", "Pitjor any", "Supera la teva (finestres d'1 any)"]
+        t = table.drop(columns="hindsight")
+        t.index = [vname(n) for n in t.index]
+        fmt = {c: "{:.1%}" for c in PCT_COLS}
+        fmt.update({"Valor final": "{:,.0f}", "Sharpe": "{:.2f}", "Sortino": "{:.2f}", "Calmar": "{:.2f}",
+                    "Comissions (€)": "{:,.2f}"})
+        st.dataframe(t.style.format(decimal=",", thousands=".", formatter=fmt, na_rep="—"), width="stretch")
+        with st.popover("ℹ️ Què vol dir cada indicador?"):
+            st.markdown("""
 - **CAGR**: creixement anual mitjà compost.
 - **Volatilitat**: desviació típica anualitzada dels rendiments diaris.
 - **Sharpe / Sortino**: rendiment per unitat de risc (Sortino només compta el risc a la baixa).
 - **Calmar**: CAGR / caiguda màxima.
 - **VaR / CVaR 95 %**: pèrdua diària que només se supera el 5 % dels dies / pèrdua mitjana d'aquests dies.
-- **Supera la teva**: % de períodes d'un any en què la variant guanya la teva cartera.
+- **Supera la teva**: % de períodes d'un any en què l'alternativa guanya la teva cartera.
 """)
-    for v in variants:
-        if v.note:
-            st.caption(f"{VICON.get(v.name, '✨')} **{v.name}**: {v.note}")
 
-with tabs[7]:
-    icon = {"coincideix": "✅", "diferències petites": "🟡", "revisar": "🔴"}
-    chk = pd.DataFrame(md.checks)
-    if not chk.empty:
-        ccols = st.columns(min(len(chk), 4))
-        for i, r in chk.iterrows():
-            with ccols[i % len(ccols)].container(border=True):
-                st.markdown(f"**{icon.get(r['status'], '⚪')} {r['Actiu']}**")
-                if pd.notna(r.get("median")):
-                    src = " ".join(w for w in str(r["Font de contrast"]).split() if ":" not in w and "/" not in w)
-                    st.caption(f"{src}\n\nDif. mediana {r['median']:.2%} · "
-                               f"màx. {r['max']:.2%}")
-                else:
-                    st.caption(r["status"])
-    with st.expander("📋 Detall de les sèries i del contrast"):
-        st.dataframe(md.sources, width="stretch", hide_index=True)
-        if not chk.empty:
-            d = chk.copy()
-            for c in ("median", "max"):
-                if c in d:
-                    d[c] = d[c].map(lambda x: f"{x:.2%}" if pd.notna(x) else "—")
-            st.dataframe(d.rename(columns={"status": "Resultat", "n": "Mesos", "median": "Dif. mediana",
-                                           "max": "Dif. màxima", "max_month": "Mes amb més dif.",
-                                           "from": "Des de", "to": "Fins a", "error": "Error"}),
-                         width="stretch", hide_index=True)
-        st.caption("Petites diferències són normals: cada font tanca a una hora diferent (la cripto cotitza "
-                   "24 h) i l'or del Banc Mundial és una mitjana mensual del preu al comptat.")
-    st.download_button("⬇️ Descarregar preus (CSV)", prices.to_csv().encode(),
-                       file_name=f"preus_{ccy}_{prices.index[0].date()}_{prices.index[-1].date()}.csv",
-                       mime="text/csv")
+    with tabs[8]:
+        st.markdown("##### D'on surten les dades i com es poden comprovar")
+        src = pd.DataFrame([{"Producte": prod(k)["name"], "ISIN": prod(k)["isin"], "Codi Yahoo": prod(k)["yahoo"] or "—",
+                             "Primera dada": md.raw[k].index[0].date() if k in md.raw else "—",
+                             "Última dada": md.raw[k].index[-1].date() if k in md.raw else "—",
+                             "Fitxa (TER)": prod(k).get("ter_src") or ""} for k in prices.columns])
+        st.dataframe(src, width="stretch", hide_index=True,
+                     column_config={"Fitxa (TER)": st.column_config.LinkColumn(display_text="obrir")})
+        st.caption("Preus de tancament diaris de Yahoo Finance, ajustats per dividends (auto_adjust). Els productes "
+                   "en dòlars es passen a euros amb el tipus de canvi oficial de la Fed (FRED DEXUSEU).")
+        if st.toggle("🔍 Contrastar amb fonts independents (FRED, Banc d'Espanya, BCE, Banc Mundial)",
+                     help="Tarda uns segons: descarrega els índexs de referència d'una segona font."):
+            refs = [prod(k).get("ref") for k in prices.columns if prod(k).get("ref")]
+            vkeys = list(dict.fromkeys([k for k in prices.columns if prod(k).get("check")] + refs +
+                                       [k for k in prices.columns if prod(k).get("ref")]))
+            if vkeys:
+                checks, track = get_verification(tuple(vkeys), catalog_for(vkeys))
+                icon = {"coincideix": "✅", "diferències petites": "🟡", "revisar": "🔴"}
+                chk = pd.DataFrame(checks)
+                if not chk.empty:
+                    st.markdown("**1. Índexs i cripto: Yahoo contra una segona font (mes a mes)**")
+                    ccols = st.columns(min(len(chk), 4))
+                    for i, r in chk.iterrows():
+                        with ccols[i % len(ccols)].container(border=True):
+                            st.markdown(f"**{icon.get(r['status'], '⚪')} {r['Actiu']}**")
+                            if pd.notna(r.get("median")):
+                                st.caption(f"{r['Font de contrast']}\n\nDif. mediana {r['median']:.2%} · màx. {r['max']:.2%}")
+                            else:
+                                st.caption(r["status"])
+                if not track.empty:
+                    st.markdown("**2. Cada ETF segueix el seu índex?** (rendiments mensuals en euros)")
+                    st.dataframe(track.style.format(decimal=",", thousands=".", formatter={"Correlació mensual": "{:.3f}", "Rend. anual producte": "{:.2%}",
+                                                     "Rend. anual índex (sense dividends)": "{:.2%}"}),
+                                 width="stretch", hide_index=True)
+                    st.caption("Una correlació propera a 1 vol dir que el producte reprodueix l'índex. El producte "
+                               "rendeix una mica més perquè inclou els dividends (l'índex de preus no) menys el TER.")
+            else:
+                st.info("Cap dels productes de la cartera té un índex amb segona font gratuïta (Món, Europa, "
+                        "Emergents i bons). Es poden comprovar a la fitxa de cada producte.")
+        st.download_button("⬇️ Descarregar preus (CSV)", prices.to_csv().encode(),
+                           file_name=f"preus_{prices.index[0].date()}_{prices.index[-1].date()}.csv", mime="text/csv")
+    nav(2)
+    st.stop()
 
-# --------------------------------------------------------------------------- #
-# Peu
-# --------------------------------------------------------------------------- #
-st.divider()
-f1, f2 = st.columns([5, 1], vertical_alignment="center")
-f1.caption("⚠️ Eina educativa, **no és assessorament financer**. Rendiments passats no garanteixen "
-           "rendiments futurs. Sense comissions, impostos ni dividends dels índexs. · 📡 Dades: Yahoo Finance, "
-           "contrastades amb FRED (Fed), Banc d'Espanya, BCE i Banc Mundial.")
-with f2.popover("ℹ️ Com es calcula", width="stretch"):
-    st.markdown(f"""
-- **Preus**: tancament diari de Yahoo Finance. Els actius en USD es passen a {ccy} amb el tipus de canvi
-  oficial de la Fed (FRED DEXUSEU).
-- **Calendari**: dies feiners; el cap de setmana de la cripto s'acumula al dilluns. El període comença quan
-  *tots* els actius tenen dades.
-- **Simulació**: s'inverteix tot el primer dia i, si hi ha rebalanceig, es tornen a ajustar els pesos al final
-  de cada període.
-- **Índexs** (S&P 500, IBEX 35, Nasdaq 100, Euro Stoxx 50): sense dividends. Els ETF (URTH, IEF) sí que els
-  inclouen.
-- **Carteres amb \\***: optimitzades amb dades del mateix període. Mostren el millor possible, no una predicció.
-""")
+# =========================================================================== #
+# 4 · CONCLUSIONS
+# =========================================================================== #
+if STEP == 3:
+    st.subheader("💡 Conclusions: què n'hem après i què pots repetir")
+    st.caption(f"Del {mes(x0)} al {mes(x1)}, amb {broker.name}, {money(initial)} i rebalanceig "
+               f"{ss.profile['rebalance'].lower()}. Són conclusions automàtiques a partir de les dades: llegeix-les "
+               "com a pistes per analitzar, no com a recomanacions.")
+    ret_col = "Rendibilitat total" if SHORT else "Rendibilitat anual (CAGR)"
+    ret_txt = "en el període" if SHORT else "l'any"
+    by_val = table.sort_values("Valor final", ascending=False)
+    by_sh = table.sort_values("Sharpe", ascending=False)
+    by_dd = table.sort_values("Caiguda màxima", ascending=False)
+    pos_user = list(by_val.index).index(USER) + 1
+
+    def comp_mix(w: dict) -> dict:
+        out = {}
+        for k, v in w.items():
+            c = allp[k]["cat"]
+            out[c] = out.get(c, 0) + v
+        return out
+
+    mixes = {n: comp_mix(vw[n]) for n in table.index}
+
+    # 1. Resultat
+    st.markdown("### 1. Com ha anat")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("👤 La teva cartera", money(um["Valor final"]), f"{pct(um[ret_col])} {ret_txt}", border=True)
+    c2.metric("🏆 Posició al rànquing (diners)", f"{pos_user}a de {len(table)}", border=True)
+    c3.metric("📉 Pitjor caiguda", pct(um["Caiguda màxima"]), border=True, delta_color="off")
+    w1 = by_val.index[0]
+    st.markdown(
+        f"- 💰 **Més diners**: {VICON.get(w1, '✨')} **{w1}** ({money(by_val.iloc[0]['Valor final'])}, "
+        f"{pct(by_val.iloc[0][ret_col])} {ret_txt}).\n"
+        f"- 🎯 **Millor relació rendiment/risc**: {VICON.get(by_sh.index[0], '✨')} **{by_sh.index[0]}** "
+        f"(Sharpe {num(by_sh.iloc[0]['Sharpe'])}; la teva {num(um['Sharpe'])}).\n"
+        f"- 🛡️ **Menys patiment**: {VICON.get(by_dd.index[0], '✨')} **{by_dd.index[0]}** "
+        f"(caiguda màxima {pct(by_dd.iloc[0]['Caiguda màxima'])}; la teva {pct(um['Caiguda màxima'])}).")
+
+    # 2. Per què
+    st.markdown("### 2. Per què s'ha comportat així")
+    contrib = P.contributions(prices, weights)
+    tot = contrib.sum()
+    fig = go.Figure(go.Bar(x=contrib.values, y=[short(k) for k in contrib.index], orientation="h",
+                           marker_color=["#2a9d55" if v >= 0 else "#d64545" for v in contrib.values],
+                           text=[f"{v:+.1%}".replace(".", ",") for v in contrib.values], textposition="outside",
+                           hovertemplate="%{y}: %{x:.1%}<extra></extra>"))
+    fig.update_layout(height=80 + 45 * len(contrib), hovermode="closest", showlegend=False, margin=dict(t=10, r=60))
+    fig.update_xaxes(tickformat=".0%", zeroline=True, zerolinecolor="#999")
+    best_k, worst_k = contrib.idxmax(), contrib.idxmin()
+    st.caption(f"Quants punts de la rendibilitat total ({pct(tot)}, sense rebalanceig ni comissions) ha aportat cada "
+               "producte. Aportació = pes inicial × el que ha pujat o baixat el producte.")
+    st.plotly_chart(fig, width="stretch")
+    rows_mix = []
+    for n in by_val.index:
+        mx = mixes[n]
+        rows_mix.append({"Cartera": f"{VICON.get(n, '✨')} {n}", "Renda variable": mx.get("📈 Renda variable", 0),
+                         "Renda fixa": mx.get("🏛️ Renda fixa", 0), "Or": mx.get("🪙 Or", 0),
+                         "Cripto": mx.get("₿ Cripto", 0), "Efectiu": mx.get("💶 Efectiu", 0),
+                         ret_col: table.loc[n, ret_col], "Caiguda màxima": table.loc[n, "Caiguda màxima"]})
+    mixdf = pd.DataFrame(rows_mix).set_index("Cartera")
+    topn = max(1, len(mixdf) // 3)
+    top_mix, bot_mix = mixdf.iloc[:topn].mean(), mixdf.iloc[-topn:].mean()
+    def pp(x: float) -> str:
+        return f"{x * 100:+.1f} punts".replace(".", ",")
+
+    lines = [f"- El producte que més ha empès és **{short(best_k)}** ({pp(contrib[best_k])} dels {pct(tot)} totals)"
+             + (f" i el que més ha frenat, **{short(worst_k)}** ({pp(contrib[worst_k])})" if contrib[worst_k] < 0 else
+                f"; el que menys ha aportat, **{short(worst_k)}** ({pp(contrib[worst_k])})") + "."]
+    for cat_name, col in (("cripto", "Cripto"), ("renda variable", "Renda variable"), ("renda fixa", "Renda fixa"),
+                          ("or", "Or")):
+        d = top_mix[col] - bot_mix[col]
+        if abs(d) >= 0.05:
+            lines.append(f"- Les carteres que més han guanyat tenien de mitjana **{pct(top_mix[col], 0)} en {cat_name}**, "
+                         f"i les que menys, **{pct(bot_mix[col], 0)}**: en aquest període, "
+                         f"{'més' if d > 0 else 'menys'} {cat_name} ha anat bé.")
+    rmix = mixdf[[ret_col, "Caiguda màxima"]]
+    if len(rmix) > 2 and rmix[ret_col].std() > 0:
+        cor = rmix[ret_col].corr(rmix["Caiguda màxima"])
+        if pd.notna(cor) and cor < -0.5:
+            lines.append("- Les carteres que més han guanyat també són les que més han caigut en el pitjor moment: "
+                         "**més rendiment ha vingut amb més risc**.")
+    st.markdown("\n".join(lines))
+    with st.expander("📋 Composició per tipus d'actiu de cada cartera (ordenades per diners al final)"):
+        st.dataframe(mixdf.style.format(decimal=",", thousands=".", formatter={c: "{:.0%}" for c in mixdf.columns}), width="stretch")
+    if len([c for c in prices.columns if c != "CASH"]) > 1:
+        cc = [c for c in prices.columns if c != "CASH"]
+        corr = P.correlation(prices[cc])
+        tri = corr.where(~np.triu(np.ones(corr.shape, dtype=bool))).stack()
+        a, b = tri.idxmin()
+        corr_txt = f"{tri.min():.2f}".replace(".", ",")
+        st.markdown(f"- 🔗 Els productes que menys es mouen junts són **{short(a)}** i **{short(b)}** "
+                    f"(correlació {corr_txt}). Combinar-los és el que redueix el risc de la cartera (diversificació).")
+
+    # 3. Comissions
+    st.markdown("### 3. El paper de les comissions")
+    bres = {}
+    for bk, b in C.BROKERS.items():
+        s_b, c_b = P.simulate(prices, weights, rebalance, initial, b, allp, float(ss.profile["crypto_pct"]) / 100)
+        bres[b.name] = (s_b.iloc[-1], sum(c_b.values()))
+    cheapest = min((k for k in bres if "Sense" not in k), key=lambda k: bres[k][1])
+    dear = max((k for k in bres if "Sense" not in k), key=lambda k: bres[k][1])
+    st.markdown(f"- Amb **{broker.name}** hauries pagat **{money2(um['Comissions (€)'])}** en comissions.\n"
+                f"- El bròker més barat per a aquesta cartera hauria estat **{cheapest}** "
+                f"({money2(bres[cheapest][1])}) i el més car **{dear}** ({money2(bres[dear][1])}): "
+                f"una diferència de **{money(bres[cheapest][0] - bres[dear][0])}** al final.\n"
+                f"- A més, el TER mitjà dels productes és del **{pct(PR.weighted_ter(weights, allp), 2)} l'any** "
+                "(ja inclòs als preus). Com més rebalanceigs i més productes en borses estrangeres, més comissions.")
+
+    # 4. Prova de futur
+    st.markdown("### 4. Es pot repetir el patró guanyador? Prova de futur")
+    wf = P.walk_forward(prices, universe, rf)
+    if wf:
+        mid = wf["mid"]
+        test_user = P.metrics(P.backtest(prices.loc[mid:], weights, rebalance))
+        eq = {k: 1 / len(universe) for k in universe}
+        test_eq = P.metrics(P.backtest(prices.loc[mid:], eq, rebalance))
+        rr = []
+        for lab in ("Màxim Sharpe", "Mínima volatilitat"):
+            d = wf[lab]
+            rr.append({"Cartera": f"{VICON[lab]} {lab} (triada amb la 1a meitat)",
+                       "1a meitat (coneguda)": d["train"]["Rendibilitat anual (CAGR)"],
+                       "2a meitat (futur)": d["test"]["Rendibilitat anual (CAGR)"],
+                       "Caiguda 2a meitat": d["test"]["Caiguda màxima"],
+                       "Composició": P.describe_weights(d["weights"], {k: short(k) for k in d["weights"]})})
+        rr.append({"Cartera": "👤 La teva cartera", "1a meitat (coneguda)": np.nan,
+                   "2a meitat (futur)": test_user["Rendibilitat anual (CAGR)"], "Caiguda 2a meitat": test_user["Caiguda màxima"]})
+        rr.append({"Cartera": "⚖️ Equiponderada", "1a meitat (coneguda)": np.nan,
+                   "2a meitat (futur)": test_eq["Rendibilitat anual (CAGR)"], "Caiguda 2a meitat": test_eq["Caiguda màxima"]})
+        st.caption(f"Partim el període en dues meitats. Amb les dades fins al {mid:%d/%m/%Y} triem la «millor» cartera i "
+                   "mirem què hauria fet després, quan encara no se sabia. És el que passaria si avui copiessis el patró "
+                   "guanyador del passat. (Rendiments anuals, sense comissions.)")
+        st.dataframe(pd.DataFrame(rr).set_index("Cartera").style.format(decimal=",", thousands=".", formatter=
+            {"1a meitat (coneguda)": "{:.1%}", "2a meitat (futur)": "{:.1%}", "Caiguda 2a meitat": "{:.1%}"}, na_rep="—"),
+            width="stretch")
+        ms = wf["Màxim Sharpe"]
+        kept = ms["test"]["Rendibilitat anual (CAGR)"] >= 0.5 * ms["train"]["Rendibilitat anual (CAGR)"]
+        st.markdown(f"- La cartera de màxim Sharpe va fer **{pct(ms['train']['Rendibilitat anual (CAGR)'])}** l'any quan "
+                    f"es va triar i **{pct(ms['test']['Rendibilitat anual (CAGR)'])}** després. "
+                    + ("El patró **s'ha mantingut força** en aquest cas." if kept else
+                       "El patró **no s'ha repetit**: el que va ser el millor en el passat no ho va ser després."))
+    else:
+        st.info("Per a la prova de futur calen almenys dos productes i uns dos anys de dades.")
+
+    # 5. Lliçons
+    st.markdown("### 5. Què tenir en compte per invertir en el futur")
+    lessons = []
+    if um["Caiguda màxima"] < -0.3:
+        lessons.append(f"La teva cartera va arribar a perdre un {pct(-um['Caiguda màxima'], 0)}. Pregunta't si "
+                       f"l'hauries aguantat sense vendre (el teu perfil és **{ss.profile.get('risk', '—').lower()}**).")
+    if mixes[USER].get("₿ Cripto", 0) > 0:
+        nc = table.loc["Sense cripto"] if "Sense cripto" in table.index else None
+        if nc is not None:
+            lessons.append(f"La cripto ({pct(mixes[USER]['₿ Cripto'], 0)} de la cartera) va canviar el resultat de "
+                           f"{money(nc['Valor final'])} (sense) a {money(um['Valor final'])} (amb), i la caiguda màxima de "
+                           f"{pct(nc['Caiguda màxima'], 0)} a {pct(um['Caiguda màxima'], 0)}. Petits % de cripto mouen molt "
+                           "el resultat en tots dos sentits.")
+    if "Paritat de risc" in table.index and table.loc["Paritat de risc", "Sharpe"] > um["Sharpe"]:
+        lessons.append("Repartir el risc (paritat de risc) hauria donat més rendiment per unitat de risc que la teva "
+                       "cartera: és una regla que no depèn de saber el futur.")
+    lessons += ["Les carteres optimitzades (\\*) són les millors **a posteriori**: la prova de futur mostra si el patró "
+                "es manté. Prioritza regles simples (diversificar, rebalancejar, comissions baixes).",
+                "Tria productes amb TER baix i un bròker barat per a la teva manera d'invertir: són l'únic rendiment "
+                "segur.",
+                "Rendiments passats no garanteixen rendiments futurs. Eina educativa, no és assessorament financer."]
+    st.markdown("\n".join(f"{i}. {t}" for i, t in enumerate(lessons, 1)))
+
+    # Desar
+    st.markdown("### 💾 Desa aquesta cartera")
+    st.caption("Desa-la per tornar-hi o per **seguir-la en viu**: a «Les meves carteres» veuràs com va des d'avui "
+               "amb preus reals.")
+    s1, s2, s3 = st.columns([2, 1, 1], vertical_alignment="bottom")
+    pname = s1.text_input("Nom de la cartera", value=f"Cartera {len(ss.store['portfolios']) + 1}")
+    start_opt = s2.selectbox("Seguir des de", ["Avui (en viu)", f"L'inici de l'anàlisi ({x0:%d/%m/%Y})"])
+    if s3.button("💾 Desar", type="primary", width="stretch"):
+        ss.store["portfolios"].append({
+            "name": pname, "created": str(date.today()),
+            "start": str(date.today()) if start_opt.startswith("Avui") else str(x0.date()),
+            "weights": {k: float(v) for k, v in P.normalize(weights).items()},
+            "custom": {k: v for k, v in ss.custom.items() if k in weights},
+            "broker": broker.key, "initial": initial, "rebalance": ss.profile["rebalance"],
+            "analysis": {"from": str(x0.date()), "to": str(x1.date()), "cagr": float(um["Rendibilitat anual (CAGR)"]),
+                         "max_dd": float(um["Caiguda màxima"]), "sharpe": float(um["Sharpe"]),
+                         "rank": f"{pos_user}/{len(table)}"}})
+        persist()
+        ss.msg = f"Desat: {pname}."
+        st.rerun()
+    nav(3)
+    st.stop()
+
+# =========================================================================== #
+# 5 · LES MEVES CARTERES
+# =========================================================================== #
+st.subheader("📁 Les meves carteres")
+if S.on_cloud():
+    st.info("A la versió web les carteres només es guarden mentre tens la pàgina oberta. **Descarrega-les** abans de "
+            "tancar i torna-les a pujar la propera vegada.", icon="💡")
+else:
+    st.caption(f"Es desen al teu ordinador, a `{S.FILE.relative_to(Path(__file__).resolve().parent)}`.")
+
+d1, d2 = st.columns(2)
+d1.download_button("⬇️ Descarregar les meves carteres (JSON)", S.dumps({**ss.store, "profile": ss.profile}).encode(),
+                   file_name="carteralab.json", mime="application/json", width="stretch")
+up = d2.file_uploader("⬆️ Pujar un fitxer de carteres", type="json", label_visibility="collapsed")
+if up is not None and ss.get("_uploaded") != up.file_id:
+    try:
+        data = S.parse(up.getvalue())
+        ss.store["portfolios"] += data["portfolios"]
+        ss.profile.update(data.get("profile") or {})
+        ss._uploaded = up.file_id
+        persist()
+        ss.msg = f"Carregat: {len(data['portfolios'])} carteres."
+        st.rerun()
+    except Exception as e:  # noqa: BLE001
+        st.error(f"No s'ha pogut llegir el fitxer: {e}")
+
+saved = ss.store["portfolios"]
+if not saved:
+    st.info("Encara no has desat cap cartera. Crea-la al pas 2 i desa-la al pas 4 (Conclusions).")
+    nav(4)
+    st.stop()
+
+
+def load_saved(i: int) -> None:
+    p = saved[i]
+    ss.custom.update(p.get("custom") or {})
+    for k in list(ss.port):
+        ss.pop(f"w_{k}", None)
+    ss.port = _distribute(list(p["weights"]), 100, p["weights"])
+    ss.profile.update(broker=p.get("broker", ss.profile["broker"]), initial=p.get("initial", ss.profile["initial"]),
+                      rebalance=p.get("rebalance", ss.profile["rebalance"]))
+    ss.variant = {}
+    _sync_widgets()
+    go_step(1)
+    ss.msg = f"Carregat: {p['name']}."
+
+
+def delete_saved(i: int) -> None:
+    saved.pop(i)
+    persist()
+
+
+live_rows, live_series = [], {}
+for i, p in enumerate(saved):
+    for k, v in (p.get("custom") or {}).items():
+        ss.custom.setdefault(k, v)
+    keys = [k for k in p["weights"] if k in all_products()]
+    if not keys:
+        continue
+    with st.container(border=True):
+        h1, h2, h3 = st.columns([4, 1, 1], vertical_alignment="center")
+        b = C.BROKERS.get(p.get("broker", "none"), C.NONE)
+        h1.markdown(f"**{p['name']}** · creada el {pd.Timestamp(p['created']):%d/%m/%Y} · {b.name} · "
+                    f"{money(p.get('initial', 10000))}")
+        h2.button("✏️ Obrir", key=f"open_{i}", on_click=load_saved, args=(i,), width="stretch",
+                  help="Carrega-la al pas 2 per analitzar-la o canviar-la.")
+        h3.button("🗑️ Esborrar", key=f"del_{i}", on_click=delete_saved, args=(i,), width="stretch")
+        st.caption(" · ".join(f"{short(k)} {v:.0%}" for k, v in sorted(p["weights"].items(), key=lambda x: -x[1])))
+        md = load(keys, f"saved{i}")
+        if md is None:
+            continue
+        start = pd.Timestamp(p["start"])
+        px = md.prices.loc[md.prices.index >= start]
+        a = p.get("analysis")
+        if a:
+            st.caption(f"📊 Quan la vas analitzar ({pd.Timestamp(a['from']):%m/%Y}–{pd.Timestamp(a['to']):%m/%Y}): "
+                       f"{pct(a['cagr'])} l'any, caiguda màxima {pct(a['max_dd'])}, rànquing {a['rank']}.")
+        if len(px) < 2:
+            st.info(f"🟢 En viu des del {start:%d/%m/%Y}. Encara no hi ha cap tancament nou: el primer resultat "
+                    f"sortirà quan hi hagi preus posteriors (últim preu disponible: {md.prices.index[-1]:%d/%m/%Y}).")
+            continue
+        s, c = P.simulate(px, p["weights"], REB.get(p.get("rebalance", "Anual")), float(p.get("initial", 10000)), b,
+                          all_products(), float(ss.profile["crypto_pct"]) / 100)
+        live_series[p["name"]] = s
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Valor avui", money(s.iloc[-1]), pct(s.iloc[-1] / float(p.get("initial", 10000)) - 1), border=True)
+        m2.metric("Des del", f"{s.index[0]:%d/%m/%Y}", f"{(s.index[-1] - s.index[0]).days} dies", delta_color="off",
+                  delta_arrow="off", border=True)
+        m3.metric("Pitjor caiguda", pct(P.drawdown(s).min()), delta_color="off", border=True)
+        m4.metric("Comissions pagades", money2(sum(c.values())), border=True)
+        fig = go.Figure(go.Scatter(x=s.index, y=s.values, mode="lines", line=dict(color="#6C5CE7", width=3),
+                                   fill="tozeroy", fillcolor="rgba(108,92,231,0.08)", hovertemplate="%{y:,.0f} €"))
+        fig.add_hline(y=float(p.get("initial", 10000)), line_dash="dot", line_color="#888")
+        fig.update_layout(height=220, margin=dict(t=10, b=10), showlegend=False)
+        fig.update_yaxes(range=[s.min() * 0.97, s.max() * 1.03], ticksuffix=" €", tickformat=",.0f")
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+
+if len(live_series) > 1:
+    st.markdown("#### 📈 Totes juntes (base 100 al seu inici)")
+    fig = go.Figure()
+    for i, (n, s) in enumerate(live_series.items()):
+        fig.add_scatter(x=s.index, y=s / s.iloc[0] * 100, name=n, mode="lines",
+                        line=dict(color=PALETTE[i % len(PALETTE)], width=2.5))
+    fig.update_layout(height=380, legend=dict(orientation="h", y=1.08, x=0, yanchor="bottom"))
+    st.plotly_chart(fig, width="stretch")
+nav(4)

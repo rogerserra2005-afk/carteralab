@@ -324,3 +324,30 @@ def load_market_data(asset_keys: list[str], base_ccy: str = "EUR",
                      f"{names[latest]}) fins al {prices.index[-1].date()}.")
     return MarketData(prices=prices, names=names, types=types, sources=pd.DataFrame(rows),
                       checks=checks, warnings=warns, raw=raw)
+
+
+# --------------------------------------------------------------------------- #
+# Cercador d'accions, ETF i fons (Yahoo Finance)
+# --------------------------------------------------------------------------- #
+_EXCHANGE_MARKET = {"MCE": "BME", "GER": "XETRA", "FRA": "XETRA", "AMS": "AMS", "LSE": "LSE",
+                    "NYQ": "US", "NMS": "US", "NGM": "US", "NCM": "US", "ASE": "US", "PCX": "US", "BTS": "US"}
+_KIND = {"EQUITY": "Acció", "ETF": "ETF", "MUTUALFUND": "Fons"}
+
+
+def search_yahoo(query: str, max_results: int = 8) -> list[dict]:
+    """Busca accions, ETF i fons a Yahoo Finance pel nom o el codi."""
+    import yfinance as yf
+
+    out = []
+    for q in yf.Search(query, max_results=max_results).quotes:
+        kind = _KIND.get(q.get("quoteType"))
+        sym = q.get("symbol")
+        if not kind or not sym:
+            continue
+        market = _EXCHANGE_MARKET.get(q.get("exchange"), "OTHER")
+        if kind == "Fons":
+            market = "FUND"
+        out.append({"symbol": sym, "name": q.get("longname") or q.get("shortname") or sym,
+                    "exchange": q.get("exchDisp") or q.get("exchange", ""), "kind": kind, "market": market,
+                    "ccy": yahoo_currency(sym)})
+    return out

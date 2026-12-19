@@ -233,3 +233,97 @@ def build_variants(user_w: dict[str, float], prices: pd.DataFrame, crypto: list[
 def correlation(prices: pd.DataFrame, freq: str = "W") -> pd.DataFrame:
     """Correlació de rendiments setmanals (evita el soroll dels diferents horaris de mercat)."""
     return prices.resample(freq).last().pct_change().dropna().corr()
+
+
+# --------------------------------------------------------------------------- #
+# Simulació amb comissions del bròker
+# --------------------------------------------------------------------------- #
+_DUE = {None: lambda m: False, "M": lambda m: True, "Q": lambda m: m in (3, 6, 9, 12), "Y": lambda m: m == 12}
+
+
+def simulate(prices: pd.DataFrame, weights: dict[str, float], rebalance: str | None = None,
+             initial: float = 10_000.0, broker=None, products: dict | None = None,
+             crypto_pct: float = 0.0) -> tuple[pd.Series, dict[str, float]]:
+    """Com `backtest`, però restant les comissions reals del bròker:
+    compra inicial, compres i vendes de cada rebalanceig, custòdia semestral (finals de juny i desembre) i
+    connectivitat anual (finals de desembre). Els costos es descompten venent part de la cartera.
+    Retorna (valor diari, desglossament de costos en euros)."""
+    from core.costs import trade_cost
+
+    weights = normalize(weights)
+    cols = list(weights)
+    px = prices[cols].dropna()
+    costs = {"Compra inicial": 0.0, "Rebalanceigs": 0.0, "Custòdia": 0.0, "Connectivitat": 0.0}
+    if broker is None or broker.key == "none" or products is None:
+        return backtest(px, weights, rebalance, initial), costs
+
+    P = px.values.astype(float)
+    w = np.array([weights[c] for c in cols])
+    prods = [products.get(c, {}) for c in cols]
+    markets = {p.get("market") for p in prods}
+    n = len(px)
+
+    def tc(amounts):
+        return float(sum(trade_cost(broker, abs(a), p, crypto_pct) for a, p in zip(amounts, prods)))
+
+    buy = tc(initial * w)
+    costs["Compra inicial"] = buy
+    units = (initial - buy) * w / P[0]
+    months = px.index.month.values
+    ends = [i for i in range(n - 1) if months[i + 1] != months[i]]
+    values = np.empty(n)
+    start = 0
+    for e in ends + [n - 1]:
+        values[start:e + 1] = P[start:e + 1] @ units
+        start = e + 1
+        if e == n - 1:
+            break
+        m = months[e]
+        pos = units * P[e]
+        V = pos.sum()
+        if _DUE[rebalance](m):
+            c = tc(V * w - pos)
+            costs["Rebalanceigs"] += c
+            units = (V - c) * w / P[e]
+        fee = 0.0
+        if m in (6, 12) and (broker.custody_home or broker.custody_foreign):
+            pos = units * P[e]
+            c = float(sum(broker.custody(v, p) for v, p in zip(pos, prods)))
+            costs["Custòdia"] += c
+            fee += c
+        if m == 12 and broker.connectivity:
+            c = broker.connectivity_year(float((units * P[e]).sum()), markets)
+            costs["Connectivitat"] += c
+            fee += c
+        if fee:
+            V = float((units * P[e]).sum())
+            units = units * max(V - fee, 0) / V
+        values[e] = float((units * P[e]).sum())
+    return pd.Series(values, index=px.index, name="valor"), costs
+
+
+def contributions(prices: pd.DataFrame, weights: dict[str, float]) -> pd.Series:
+    """Quant ha aportat cada actiu al resultat d'una cartera de comprar i mantenir (en punts de rendibilitat
+    total). La suma és la rendibilitat total de la cartera."""
+    weights = normalize(weights)
+    px = prices[list(weights)].dropna()
+    rel = px.iloc[-1] / px.iloc[0] - 1
+    return pd.Series({k: weights[k] * rel[k] for k in weights}).sort_values()
+
+
+def walk_forward(prices: pd.DataFrame, universe: list[str], rf: float = 0.0) -> dict | None:
+    """Prova de futur: optimitza (màxim Sharpe i mínima volatilitat) amb la primera meitat del període i
+    mira què hauria passat a la segona meitat, que l'optimització no ha vist."""
+    universe = [u for u in universe if u in prices.columns]
+    if len(universe) < 2 or len(prices) < 500:
+        return None
+    mid = prices.index[len(prices) // 2]
+    train, test = prices.loc[:mid, universe], prices.loc[mid:, universe]
+    rp = random_portfolios(train.pct_change().dropna(), rf=rf)
+    out = {"mid": mid}
+    for label, row in (("Màxim Sharpe", rp.loc[rp["sharpe"].fillna(-np.inf).idxmax()]),
+                       ("Mínima volatilitat", rp.loc[rp["vol"].idxmin()])):
+        w = normalize({c: row[c] for c in universe if row[c] >= 0.005})
+        tr, te = metrics(backtest(train, w)), metrics(backtest(test, w))
+        out[label] = {"weights": w, "train": tr, "test": te}
+    return out

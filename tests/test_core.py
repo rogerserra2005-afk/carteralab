@@ -94,3 +94,55 @@ def test_load_market_data_offline(monkeypatch):
     assert md.prices["SP500"].iloc[0] == pytest.approx(series["^GSPC"]["2017-11-09"] / 1.1)
     st = {c["Actiu"]: c["status"] for c in md.checks}
     assert st["IBEX 35"] == "font no disponible"
+
+
+# --------------------------------------------------------------------------- #
+# Comissions i simulació amb costos
+# --------------------------------------------------------------------------- #
+from core import costs as C, products as PR  # noqa: E402
+
+
+def test_fee_rules():
+    xetra_etf = {"market": "XETRA", "kind": "ETF", "ccy": "EUR"}
+    bme_etf = {"market": "BME", "kind": "ETF", "ccy": "EUR"}
+    usd_etc = {"market": "LSE", "kind": "ETC", "ccy": "USD"}
+    fund = {"market": "FUND", "kind": "Fons indexat", "ccy": "EUR"}
+    assert C.trade_cost(C.DEGIRO, 5000, xetra_etf) == pytest.approx(3.0)
+    assert C.trade_cost(C.DEGIRO, 1000, usd_etc) == pytest.approx(3.0 + 2.5)          # + 0,25 % de divisa
+    assert C.trade_cost(C.MYINVESTOR, 100, xetra_etf) == pytest.approx(1.0)           # mínim 1 €
+    assert C.trade_cost(C.MYINVESTOR, 10_000, xetra_etf) == pytest.approx(12.0)       # 0,12 %
+    assert C.trade_cost(C.MYINVESTOR, 50_000, xetra_etf) == pytest.approx(25.0)       # màxim 25 €
+    assert C.trade_cost(C.MYINVESTOR, 5000, fund) == 0
+    assert C.trade_cost(C.CAIXABANK, 1000, bme_etf) == pytest.approx(10.0)            # mínim 10 €
+    assert C.trade_cost(C.CAIXABANK, 10_000, bme_etf) == pytest.approx(65.0)          # 0,65 %
+    assert C.trade_cost(C.CAIXABANK, 10_000, xetra_etf) == pytest.approx(36.0)        # internacional < 15.000 €
+    assert C.trade_cost(C.CAIXABANK, 20_000, xetra_etf) == pytest.approx(50.0)        # 0,25 %
+    assert C.CAIXABANK.custody(1000, bme_etf) == pytest.approx(6.0)                   # mínim semestral
+    assert C.CAIXABANK.custody(10_000, xetra_etf) == pytest.approx(40.0)
+    assert C.DEGIRO.connectivity_year(10_000, {"XETRA", "BME", "LSE"}) == pytest.approx(5.0)
+
+
+def test_simulate_costs_reduce_value_and_match_without_broker():
+    rng = np.random.default_rng(1)
+    px = pd.DataFrame(np.exp(np.cumsum(rng.normal(0, 0.01, (len(IDX), 2)), axis=0)), index=IDX, columns=["A", "B"])
+    prods = {"A": {"market": "XETRA", "kind": "ETF", "ccy": "EUR"}, "B": {"market": "BME", "kind": "ETF", "ccy": "EUR"}}
+    free, c0 = pf.simulate(px, {"A": .6, "B": .4}, "Y", 10_000, C.NONE, prods)
+    assert np.allclose(free.values, pf.backtest(px, {"A": .6, "B": .4}, "Y", 10_000).values)
+    assert sum(c0.values()) == 0
+    paid, c1 = pf.simulate(px, {"A": .6, "B": .4}, "Y", 10_000, C.DEGIRO, prods)
+    assert c1["Compra inicial"] == pytest.approx(6.0)
+    assert c1["Connectivitat"] > 0 and c1["Rebalanceigs"] > 0
+    assert paid.iloc[-1] < free.iloc[-1]
+    # sense rebalanceig, la diferència és exactament la compra inicial + connectivitat (aprox.)
+    bh, c2 = pf.simulate(px, {"A": .6, "B": .4}, None, 10_000, C.MYINVESTOR, prods)
+    assert c2["Rebalanceigs"] == 0 and c2["Compra inicial"] == pytest.approx(7.2 + 4.8)
+
+
+def test_products_catalog_is_complete():
+    for k, p in PR.PRODUCTS.items():
+        for f in ("name", "manager", "isin", "yahoo", "market", "cat", "zone", "kind", "ccy"):
+            assert f in p, (k, f)
+        if p["kind"] in ("ETF", "ETC", "Fons indexat"):
+            assert len(p["isin"]) == 12 and p["ter"] is not None and p["ter_src"]
+    for zone, pid in PR.DEFAULT_BY_ZONE.items():
+        assert PR.PRODUCTS[pid]["zone"] == zone
