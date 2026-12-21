@@ -8,7 +8,6 @@ from __future__ import annotations
 import base64
 from datetime import date
 from pathlib import Path
-from urllib.parse import quote, unquote
 
 import numpy as np
 import pandas as pd
@@ -447,18 +446,30 @@ def mask_email(e: str) -> str:
     return f"{user[:2]}{'•' * max(len(user) - 2, 1)}@{dom}"
 
 
-if "cookie_cmd" in ss:  # escriu o esborra la galeta (2 anys) al document de l'app
-    _mail = ss.pop("cookie_cmd")
-    _val = f"{SUB_COOKIE}={quote(_mail)};max-age=63072000" if _mail else f"{SUB_COOKIE}=;max-age=0"
-    st.iframe(f"<script>window.parent.document.cookie='{_val};path=/;SameSite=Lax';</script>", height=1)
-if not ss.get("sub_checked"):
-    ss.sub_checked = True
-    try:
-        _raw = st.context.cookies.get(SUB_COOKIE)
-        _known = unquote(_raw).strip().lower() if isinstance(_raw, str) else ""
-    except Exception:  # noqa: BLE001
-        _known = ""
-    if SUB.valid(_known):
+_SUB_JS = """
+export default function({ data, setStateValue }) {
+  const K = "%s";
+  try {
+    if (data && typeof data.set === "string") {
+      if (data.set) localStorage.setItem(K, data.set); else localStorage.removeItem(K);
+    }
+    const v = localStorage.getItem(K) || "";
+    if (window.__clSubSent !== v) { window.__clSubSent = v; setStateValue("mail", v); }
+  } catch (e) {}
+}
+""" % SUB_COOKIE
+_sub_store = st.components.v2.component("carteralab_sub_store", js=_SUB_JS)
+_known = ""
+try:  # el navegador recorda el correu (localStorage) i el torna a Python
+    _cmd = ss.pop("cookie_cmd", None)
+    _res = _sub_store(key="sub_store", data={"set": _cmd} if _cmd is not None else {}, on_mail_change=lambda: None)
+    _raw = getattr(_res, "mail", None)
+    _known = _raw.strip().lower() if isinstance(_raw, str) else ""
+except Exception:  # noqa: BLE001
+    pass
+if SUB.valid(_known) and not ss.get("sub_welcomed"):
+    ss.sub_welcomed = True
+    if ss.profile.get("newsletter") != _known:
         ss.profile["newsletter"] = _known
         st.toast(f"Hola de nou! Ja tenim el teu correu ({mask_email(_known)}): no cal que el tornis a posar.",
                  icon="👋", duration="long")
