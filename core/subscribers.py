@@ -38,6 +38,8 @@ def subscribe(email: str, name: str = "", profile: str = "", url: str | None = N
         try:
             r = requests.post(url, json=row, timeout=15)
             r.raise_for_status()
+            if r.text.strip() != "ok":
+                return False, "No s'ha pogut desar el correu. Revisa'l i torna-ho a provar."
             return True, "Fet! T'avisarem de les novetats."
         except requests.RequestException:
             return False, "Ara mateix no s'ha pogut desar. Torna-ho a provar d'aquí a una estona."
