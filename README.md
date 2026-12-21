@@ -50,6 +50,12 @@ una **watchlist** amb els principals índexs (S&P 500, Nasdaq 100, Dow Jones, IB
 or, EUR/USD i accions (Apple, Nvidia, Microsoft, Santander, Inditex, Iberdrola): últim preu, variació del dia,
 mini-gràfic d'un mes i gràfic de 1 dia a 5 anys. Es refresca sola cada minut i s'hi poden afegir codis propis.
 
+## Correus de subscriptors
+Al pas 1 (Perfil) l'usuari pot deixar el seu correu per rebre novetats, sempre amb una casella de consentiment
+explícit (RGPD/LSSI). A l'ordinador es desen a `dades_usuari/subscriptors.csv`. Al núvol es desen en un full de
+Google Sheets del propietari mitjançant l'script `extres/subscriptors_apps_script.js` (instruccions a dins); fins
+que no es posa la seva adreça als Secrets de l'app (`SUBSCRIBE_URL`), la casella no apareix a la versió publicada.
+
 ## Comissions (core/costs.py)
 | Bròker | Font | Model |
 |---|---|---|

@@ -22,9 +22,10 @@ from core import data as D
 from core import portfolio as P
 from core import products as PR
 from core import storage as S
+from core import subscribers as SUB
 
 # Quan s'actualitza el codi al núvol, Streamlit només recarrega app.py: forcem que també recarregui core/
-for _m in (D, PR, C, P, S):
+for _m in (D, PR, C, P, S, SUB):
     importlib.reload(_m)
 
 APP_NAME = "CarteraLab"
@@ -71,7 +72,7 @@ STEPS = ["1 · 👤 Perfil", "2 · 🧺 Cartera", "3 · 📊 Resultats", "4 · �
 REB = {"Mai": None, "Mensual": "M", "Trimestral": "Q", "Anual": "Y"}
 
 st.html("""<style>
-.block-container {padding-top: 2.2rem; max-width: 1500px;}
+.block-container {padding-top: 3.6rem; max-width: 1500px;}
 [data-testid="stMetricValue"] {font-size: 1.9rem; font-weight: 600; letter-spacing: -.02em;}
 [data-testid="stMetric"] {background: #0b0d12;}
 h1, h2, h3, h4, h5 {letter-spacing: -.01em; font-weight: 600 !important;}
@@ -82,10 +83,23 @@ h1, h2, h3, h4, h5 {letter-spacing: -.01em; font-weight: 600 !important;}
 .prod {font-size: .85rem; color: #787b86; margin-top: -.6rem;}
 /* Watchlist a la dreta, com a TradingView */
 [data-testid="stAppViewContainer"] {flex-direction: row-reverse;}
-[data-testid="stSidebar"] {border-left: 1px solid #2a2e39; border-right: none; background: #000;}
+[data-testid="stSidebar"] {border-left: 1px solid #2a2e39; border-right: none; background: #000;
+                           width: 380px !important; min-width: 380px !important; max-width: 380px !important;}
 [data-testid="stSidebar"] [data-testid="stDataFrame"] {font-size: .85rem;}
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top: .5rem;}
-.wl-head {font-size: .78rem; color: #787b86; letter-spacing: .06em; text-transform: uppercase; margin: .4rem 0 0;}
+.wl-title {font-size: 1.05rem; font-weight: 600; color: #d1d4dc; margin: .2rem 0 .3rem;}
+.wl-head {font-size: .72rem; color: #787b86; letter-spacing: .08em; text-transform: uppercase;
+          margin: 1rem 0 .25rem; padding-bottom: .3rem; border-bottom: 1px solid #2a2e39;}
+.wl-row {display: grid; grid-template-columns: minmax(0, 1fr) 56px 78px 64px; align-items: center; gap: .4rem;
+         padding: .42rem .35rem; border-radius: 6px; font-size: .86rem; color: #d1d4dc;}
+.wl-row:hover {background: #131722;}
+.wl-name {overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.15;}
+.wl-name small {display: block; color: #787b86; font-size: .7rem;}
+.wl-last {text-align: right; font-variant-numeric: tabular-nums;}
+.wl-chg {text-align: right; font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600;
+         padding: .15rem .35rem; border-radius: 4px;}
+.wl-chg.up {background: rgba(34,171,148,.14);} .wl-chg.down {background: rgba(242,54,69,.14);}
+.wl-foot {color: #787b86; font-size: .72rem; margin-top: .6rem;}
 .wl-price {font-size: 2rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.1;}
 .up {color: #22ab94;} .down {color: #f23645;}
 </style>""")
@@ -120,8 +134,8 @@ def num(x: float, d: int = 2) -> str:
     return f"{x:.{d}f}".replace(".", ",")
 
 
-def pct(x: float, d: int = 1) -> str:
-    return f"{x:.{d}%}".replace(".", ",")
+def pct(x: float, d: int = 1, sign: bool = False) -> str:
+    return f"{x:{'+' if sign else ''}.{d}%}".replace(".", ",")
 
 
 ss = st.session_state
@@ -430,13 +444,24 @@ def fmt_price(x: float) -> str:
     return f"{x:,.{d}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def sparkline(vals: list[float], color: str, w: int = 64, h: int = 24) -> str:
+    v = [x for x in vals if x == x]
+    if len(v) < 2:
+        return "<div></div>"
+    lo, hi = min(v), max(v)
+    span = (hi - lo) or 1
+    pts = " ".join(f"{i * w / (len(v) - 1):.1f},{h - 2 - (x - lo) / span * (h - 4):.1f}" for i, x in enumerate(v))
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' width='{w}' height='{h}' viewBox='0 0 {w} {h}'>"
+           f"<polyline points='{pts}' fill='none' stroke='{color}' stroke-width='1.5' stroke-linejoin='round'/></svg>")
+    return f"<img alt='' width='{w}' height='{h}' src='data:image/svg+xml;base64,{base64.b64encode(svg.encode()).decode()}'>"
+
+
 @st.fragment(run_every="60s")
 def watchlist() -> None:
     extra = ss.profile.setdefault("watch_extra", [])
     groups = {**WATCH, **({"Afegits per tu": [(t, t) for t in extra]} if extra else {})}
     names = {t: n for g in groups.values() for t, n in g}
     tickers = tuple(names)
-    st.markdown("**Watchlist**")
     try:
         daily, intra, when = watch_quotes(tickers)
     except Exception as e:  # noqa: BLE001
@@ -459,20 +484,22 @@ def watchlist() -> None:
         st.caption("Sense dades ara mateix.")
         return
     df = pd.DataFrame(rows)
+    html = ["<div class='wl-title'>Watchlist</div>"]
     for g in groups:
         part = df[df["Grup"] == g]
         if part.empty:
             continue
-        st.html(f"<div class='wl-head'>{g}</div>")
-        view = part[["Símbol", "Últim", "Canvi", "1 mes"]].reset_index(drop=True)
-        styled = view.style.format({"Últim": fmt_price, "Canvi": lambda v: f"{v:+.2%}".replace(".", ",")}) \
-            .map(lambda v: f"color: {UP if v >= 0 else DOWN}", subset=["Canvi"])
-        st.dataframe(styled, hide_index=True, width="stretch", key=f"wl_{g}",
-                     column_config={"1 mes": st.column_config.LineChartColumn("1 mes", width="small"),
-                                    "Símbol": st.column_config.TextColumn(width="small"),
-                                    "Últim": st.column_config.TextColumn(width="small"),
-                                    "Canvi": st.column_config.TextColumn(width="small")})
-    st.caption(f"Actualitzat a les {when:%H:%M} · Yahoo Finance, amb uns minuts de retard · es refresca cada minut.")
+        html.append(f"<div class='wl-head'>{g}</div>")
+        for _, r in part.iterrows():
+            cls = "up" if r["Canvi"] >= 0 else "down"
+            code = r["_t"].replace("^", "").replace("=X", "").replace("=F", "")
+            html.append(f"<div class='wl-row'><div class='wl-name'>{r['Símbol']}<small>{code}</small></div>"
+                        f"{sparkline(r['1 mes'], UP if r['1 mes'][-1] >= r['1 mes'][0] else DOWN)}"
+                        f"<div class='wl-last'>{fmt_price(r['Últim'])}</div>"
+                        f"<div class='wl-chg {cls}'>{pct(r['Canvi'], 2, sign=True)}</div></div>")
+    html.append(f"<div class='wl-foot'>Actualitzat a les {when:%H:%M} · Yahoo Finance, amb uns minuts de retard "
+                "· es refresca cada minut</div>")
+    st.html("".join(html))
     opts = list(df["_t"])
     ss.setdefault("wl_sel", "^IBEX" if "^IBEX" in opts else opts[0])
     t = st.selectbox("Gràfic de", opts, key="wl_sel", format_func=lambda x: names[x])
@@ -483,7 +510,7 @@ def watchlist() -> None:
     st.markdown(f"#### {names[t]} <span class='muted'>{t}</span>", unsafe_allow_html=True)
     cls = "up" if r["Canvi"] >= 0 else "down"
     st.html(f"<div class='wl-price'>{fmt_price(r['Últim'])} <span class='{cls}' style='font-size:1rem'>"
-            f"{pct(r['Canvi'], 2)}</span></div>")
+            f"{pct(r['Canvi'], 2, sign=True)}</span></div>")
     rng = st.segmented_control("Període", ["1D", "5D", "1M", "1A", "5A"], default="1M", key="wl_rng",
                                label_visibility="collapsed", width="stretch")
     period, interval = {"1D": ("1d", "5m"), "5D": ("5d", "30m"), "1M": ("1mo", "1d"), "1A": ("1y", "1d"),
@@ -530,6 +557,40 @@ rf = float(ss.profile["rf"]) / 100
 # =========================================================================== #
 # 1 · PERFIL
 # =========================================================================== #
+def newsletter_box(pr: dict) -> None:
+    """Correu per rebre novetats (opcional i amb consentiment explícit)."""
+    if S.on_cloud() and not _has_secrets():
+        return  # al núvol, fins que no hi hagi on desar-los (SUBSCRIBE_URL als Secrets), no es demana el correu
+    if pr.get("newsletter"):
+        st.success(f"📬 Rebràs les novetats a **{pr['newsletter']}**.")
+        return
+    with st.container(border=True):
+        st.markdown("**📬 Vols rebre novetats i ofertes de CarteraLab?**")
+        email = st.text_input("Correu electrònic", key="nl_email", placeholder="nom@exemple.com",
+                              label_visibility="collapsed")
+        ok = st.checkbox("Accepto que CarteraLab desi el meu correu per enviar-me novetats i comunicacions "
+                         "comercials. Em puc donar de baixa quan vulgui.", key="nl_ok")
+        if st.button("Subscriure'm", key="nl_btn", disabled=not (ok and email.strip())):
+            url = st.secrets.get("SUBSCRIBE_URL") if _has_secrets() else None
+            done, msg = SUB.subscribe(email, pr.get("name", ""), pr.get("risk", ""), url=url,
+                                      local=not S.on_cloud())
+            if done:
+                pr["newsletter"] = email.strip().lower()
+                persist()
+                st.toast(msg, icon="✅")
+                st.rerun()
+            else:
+                st.error(msg)
+        st.caption("Opcional. Només es fa servir per enviar-te correus de CarteraLab; no es comparteix amb ningú.")
+
+
+def _has_secrets() -> bool:
+    try:
+        return "SUBSCRIBE_URL" in st.secrets
+    except Exception:  # noqa: BLE001 (sense fitxer de secrets)
+        return False
+
+
 if STEP == 0:
     st.subheader("👤 El teu perfil d'inversor")
     st.caption("Respon quatre preguntes. Serveixen per proposar-te una cartera de partida i triar on invertiries "
@@ -538,6 +599,7 @@ if STEP == 0:
     c1, c2 = st.columns(2, gap="large")
     with c1:
         pr["name"] = st.text_input("Nom (opcional)", value=pr["name"], placeholder="p. ex. Roger")
+        newsletter_box(pr)
         H = ["Menys de 3 anys", "De 3 a 10 anys", "Més de 10 anys"]
         pr["horizon"] = st.radio("⏳ Quant de temps penses deixar els diners invertits?", H,
                                  index=H.index(pr["horizon"]), horizontal=True)
