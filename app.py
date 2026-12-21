@@ -35,8 +35,8 @@ LOGO_SVG = ASSETS / "logo.svg"
 LOGO_PNG = ASSETS / "logo.png"
 LOGO_ICON = LOGO_PNG if LOGO_PNG.exists() else LOGO_SVG  # al núvol només hi ha l'SVG
 
-st.set_page_config(page_title=APP_NAME, page_icon=str(LOGO_ICON), layout="wide",
-                   initial_sidebar_state="expanded")
+st.set_page_config(page_title=f"{APP_NAME} · Simulador de carteres d'inversió amb dades reals",
+                   page_icon=str(LOGO_ICON), layout="wide", initial_sidebar_state="auto")
 
 # --------------------------------------------------------------------------- #
 # Estil
@@ -83,8 +83,36 @@ h1, h2, h3, h4, h5 {letter-spacing: -.01em; font-weight: 600 !important;}
 .prod {font-size: .85rem; color: #787b86; margin-top: -.6rem;}
 /* Watchlist a la dreta, com a TradingView */
 [data-testid="stAppViewContainer"] {flex-direction: row-reverse;}
-[data-testid="stSidebar"] {border-left: 1px solid #2a2e39; border-right: none; background: #000;
-                           width: 380px !important; min-width: 380px !important; max-width: 380px !important;}
+[data-testid="stSidebar"] {border-left: 1px solid #2a2e39; border-right: none; background: #000;}
+[data-testid="stSidebar"][data-collapsed="true"] {display: none;}
+@media (min-width: 992px) {
+  [data-testid="stSidebar"][data-collapsed="false"] {width: 380px !important; min-width: 380px !important;
+                                                   max-width: 380px !important;}
+}
+@media (max-width: 640px) {
+  .block-container {padding-top: 3rem; padding-left: 1rem; padding-right: 1rem;}
+  .hero h1 {font-size: 1.6rem !important;} .hero-chips {gap: .4rem;}
+  .hero {padding: 1.2rem 1.1rem;}
+  .wl-row {grid-template-columns: minmax(0, 1fr) 40px 72px 58px; gap: .3rem; font-size: .8rem;}
+}
+/* Portada */
+.hero {padding: 1.6rem 1.8rem; margin: .2rem 0 1.4rem; border: 1px solid #2a2e39; border-radius: 18px;
+       background: radial-gradient(1200px 300px at 0% 0%, rgba(41,98,255,.20), transparent 60%),
+                   linear-gradient(180deg, #0b0e15, #05070b);}
+.hero .eyebrow {color: #6f8cff; font-size: .78rem; font-weight: 600; letter-spacing: .12em; text-transform: uppercase;}
+.hero h1 {font-size: 2.15rem; line-height: 1.15; margin: .35rem 0 .5rem; padding: 0; color: #f2f3f5;
+          font-weight: 700 !important; letter-spacing: -.02em;}
+.hero p {color: #9aa0ad; font-size: 1.02rem; max-width: 760px; margin: 0 0 1rem;}
+.hero-chips {display: flex; flex-wrap: wrap; gap: .6rem;}
+.hero-chip {display: inline-block; padding: .45rem .8rem; border-radius: 999px;
+            background: rgba(255,255,255,.04); border: 1px solid #2a2e39; color: #d1d4dc; font-size: .86rem;}
+.hero-chip b {color: #fff;}
+.hero-steps {display: flex; flex-wrap: wrap; gap: 1.4rem; margin-top: 1.1rem; color: #787b86; font-size: .85rem;}
+.hero-steps span b {color: #d1d4dc; margin-right: .3rem;}
+/* Peu de pàgina */
+.foot {margin-top: 2.2rem; padding-top: 1.1rem; border-top: 1px solid #2a2e39; color: #6b7080; font-size: .78rem;
+       line-height: 1.55;}
+.foot b {color: #9aa0ad;}
 [data-testid="stSidebar"] [data-testid="stDataFrame"] {font-size: .85rem;}
 [data-testid="stSidebar"] [data-testid="stSidebarContent"] {padding-top: .5rem;}
 .wl-title {font-size: 1.05rem; font-weight: 600; color: #d1d4dc; margin: .2rem 0 .3rem;}
@@ -405,6 +433,39 @@ def save_profile() -> None:
     ss.msg = "Desat el perfil."
 
 
+@st.dialog("Privacitat i avís legal", width="large")
+def legal_dialog() -> None:
+    st.markdown("""
+**Què és CarteraLab.** Un simulador educatiu: calcula com hauria evolucionat una cartera amb preus històrics
+reals. **No és assessorament financer** ni una recomanació de compra o venda. Rendiments passats no garanteixen
+rendiments futurs. Les comissions dels brókers són les publicades a les seves tarifes oficials i poden canviar.
+
+**Fonts de dades.** Yahoo Finance i Financial Times (preus), FRED, Banc d'Espanya, BCE i Banc Mundial (contrast).
+Poden tenir errors o retards; l'app indica quan dues fonts no coincideixen.
+
+**Dades personals que es recullen**
+- *Perfil* (nom i respostes del pas 1): per proposar-te una cartera i, de forma agregada, millorar l'app.
+- *Correu electrònic*, només si marques la casella de consentiment: per enviar-te novetats i ofertes de
+  CarteraLab. Base legal: el teu consentiment (RGPD art. 6.1.a i LSSI art. 21). No es cedeix a tercers.
+- Les carteres que crees no surten del teu navegador si no les descarregues tu.
+- El navegador recorda el teu correu (emmagatzematge local) perquè no l'hagis de tornar a escriure; el botó
+  *No sóc jo* l'esborra.
+
+**Els teus drets.** Pots retirar el consentiment i demanar accedir, rectificar o suprimir les teves dades en
+qualsevol moment responent a qualsevol correu de CarteraLab. Si creus que no s'han respectat, pots reclamar a
+l'Agència Espanyola de Protecció de Dades (aepd.es).
+""")
+
+
+def footer() -> None:
+    st.html(f"""<div class="foot"><b>{APP_NAME}</b> · Simulador educatiu de carteres d'inversió. No és
+    assessorament financer: rendiments passats no garanteixen rendiments futurs.<br>
+    Preus: Yahoo Finance i Financial Times · Contrast: FRED, Banc d'Espanya, BCE i Banc Mundial ·
+    Comissions: tarifes oficials de cada bròker.</div>""")
+    st.button("Privacitat i avís legal", key="legal_btn", on_click=legal_dialog, type="tertiary",
+              icon=":material/policy:")
+
+
 def nav(i: int) -> None:
     """Botons Enrere / Següent al final de cada pantalla."""
     st.divider()
@@ -420,6 +481,7 @@ def nav(i: int) -> None:
     elif i < len(STEPS) - 1:
         b2.button(f"{STEPS[i + 1].split('·')[1].strip()} →", on_click=go_step, args=(i + 1,), type="primary",
                   width="stretch", disabled=(i == 1 and not ss.port))
+    footer()
 
 
 # --------------------------------------------------------------------------- #
@@ -665,7 +727,8 @@ def newsletter_box(pr: dict) -> None:
                 st.rerun()
             else:
                 st.error(msg)
-        st.caption("Opcional. Només es fa servir per enviar-te correus de CarteraLab; no es comparteix amb ningú.")
+        st.caption("Opcional. Només es fa servir per enviar-te correus de CarteraLab; no es comparteix amb ningú. "
+                   "Detalls a *Privacitat i avís legal*, al peu de la pàgina.")
 
 
 def _has_secrets() -> bool:
@@ -676,6 +739,22 @@ def _has_secrets() -> bool:
 
 
 if STEP == 0:
+    if not ss.get("profile_saved"):
+        n_assets = len(PR.PRODUCTS)
+        st.html(f"""<div class="hero">
+  <div class="eyebrow">Simulador de carteres · dades reals</div>
+  <h1>Descobreix com hauria anat la teva inversió abans d'invertir-hi un euro</h1>
+  <p>Construeix una cartera amb ETF, fons indexats, accions, or o cripto i mira què hauria passat amb preus
+     històrics reals, les comissions del teu bròker i el rebalanceig. Gratuït i sense registre.</p>
+  <div class="hero-chips">
+    <div class="hero-chip">📦 <b>{n_assets}</b> actius a punt</div>
+    <div class="hero-chip">🏦 Comissions reals de <b>{len(C.BROKERS) - 1}</b> brókers</div>
+    <div class="hero-chip">📈 Preus històrics des del <b>2000</b></div>
+    <div class="hero-chip">🔍 Dades contrastades amb una <b>segona font</b></div>
+  </div>
+  <div class="hero-steps"><span><b>1</b>El teu perfil</span><span><b>2</b>La teva cartera</span>
+    <span><b>3</b>Resultats</span><span><b>4</b>Conclusions</span></div>
+</div>""")
     st.subheader("👤 El teu perfil d'inversor")
     st.caption("Respon quatre preguntes. Serveixen per proposar-te una cartera de partida i triar on invertiries "
                "(el bròker), que decideix quines comissions pagaràs.")
@@ -683,7 +762,6 @@ if STEP == 0:
     c1, c2 = st.columns(2, gap="large")
     with c1:
         pr["name"] = st.text_input("Nom *", value=pr["name"], placeholder="p. ex. Roger", max_chars=60)
-        newsletter_box(pr)
 
         def ask(label, opts, key, horizontal=True):
             cur = pr.get(key)
@@ -698,6 +776,7 @@ if STEP == 0:
         E = ["Cap", "Una mica", "Bastanta"]
         ask("📚 Experiència invertint", E, "experience")
         st.caption(r"\* Obligatori. En desar el perfil, les respostes es guarden per millorar CarteraLab.")
+        newsletter_box(pr)
     complete = profile_complete(pr)
     if complete:
         score = (H.index(pr["horizon"]) + R.index(pr["reaction"]) + G.index(pr["goal"])
@@ -901,7 +980,10 @@ PERIODS = {"Aquest any": "ytd", "1 any": 1, "3 anys": 3, "5 anys": 5, "10 anys":
            "🗓️ Un any concret": "year", "📆 Tria dates": "custom"}
 
 if STEP in (2, 3):
+    _title = st.empty()  # substitueix de seguida la pantalla anterior mentre es descarreguen els preus
+    _title.subheader("📊 Resultats: com hauria anat?" if STEP == 2 else "💡 Conclusions")
     md = analyse(weights)
+    _title.empty()
     avail = md.prices[list(weights) + [c for c in md.prices.columns if c not in weights]].dropna()
     dmin, dmax = avail.index[0], avail.index[-1]
     max_years = (dmax - dmin).days / 365.25
