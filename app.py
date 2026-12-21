@@ -85,9 +85,12 @@ h1, h2, h3, h4, h5 {letter-spacing: -.01em; font-weight: 600 !important;}
 [data-testid="stAppViewContainer"] {flex-direction: row-reverse;}
 [data-testid="stSidebar"] {border-left: 1px solid #2a2e39; border-right: none; background: #000;}
 [data-testid="stSidebar"][data-collapsed="true"] {display: none;}
-@media (min-width: 992px) {
+@media (min-width: 768px) {
   [data-testid="stSidebar"][data-collapsed="false"] {width: 380px !important; min-width: 380px !important;
                                                    max-width: 380px !important;}
+}
+@media (max-width: 767px) {
+  .wl-row {grid-template-columns: minmax(0, 1fr) 40px 72px 58px; gap: .3rem; font-size: .8rem;}
 }
 @media (max-width: 640px) {
   .block-container {padding-top: 3rem; padding-left: 1rem; padding-right: 1rem;}
