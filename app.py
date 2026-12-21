@@ -98,6 +98,37 @@ h1, h2, h3, h4, h5 {letter-spacing: -.01em; font-weight: 600 !important;}
   .hero {padding: 1.2rem 1.1rem;}
   .wl-row {grid-template-columns: minmax(0, 1fr) 40px 72px 58px; gap: .3rem; font-size: .8rem;}
 }
+/* Barra de passos (indicador de progrés) */
+.st-key-step_w [role="radiogroup"] {counter-reset: stp; display: flex; gap: 0 !important; background: none !important;
+                                    border: none !important; box-shadow: none !important; overflow: visible !important;}
+.st-key-step_w button {flex: 1 1 0; position: relative; counter-increment: stp; display: flex !important;
+                       flex-direction: column; align-items: center; gap: .4rem; min-height: 0 !important; height: auto !important;
+                       overflow: visible !important;
+                       padding: .25rem .2rem !important; background: transparent !important; border: none !important;
+                       border-radius: 0 !important; box-shadow: none !important; outline: none !important;}
+.st-key-step_w button::before {content: counter(stp); width: 32px; height: 32px; border-radius: 50%; display: grid;
+                               place-items: center; border: 1.5px solid #363a45; background: #0b0e15; color: #787b86;
+                               font-weight: 600; font-size: .85rem; position: relative; z-index: 1;
+                               transition: all .2s ease;}
+.st-key-step_w button::after {content: ""; position: absolute; top: calc(.25rem + 16px); height: 2px;
+                              left: calc(50% + 22px); right: calc(-50% + 22px); background: #2a2e39; border-radius: 2px;}
+.st-key-step_w button:last-child::after {display: none;}
+.st-key-step_w button > div, .st-key-step_w button span {height: auto !important; overflow: visible !important;}
+.st-key-step_w button p {color: #787b86 !important; font-size: .86rem; font-weight: 500; white-space: nowrap; margin: 0;}
+.st-key-step_w button:hover::before {border-color: #6f8cff; color: #d1d4dc;}
+.st-key-step_w button:hover p {color: #d1d4dc !important;}
+.st-key-step_w button[data-selected="true"]::before {background: #2962ff; border-color: #2962ff; color: #fff;
+                                                     box-shadow: 0 0 0 5px rgba(41,98,255,.18);}
+.st-key-step_w button[data-selected="true"] p {color: #fff !important; font-weight: 600;}
+.st-key-step_w button:has(~ button[data-selected="true"])::before {content: "✓"; background: rgba(41,98,255,.14);
+                                                                    border-color: #2962ff; color: #8aa2ff;}
+.st-key-step_w button:has(~ button[data-selected="true"])::after {background: #2962ff;}
+.st-key-step_w button:has(~ button[data-selected="true"]) p {color: #b2b5be !important;}
+@media (max-width: 640px) {
+  .st-key-step_w button {min-width: 0 !important;}
+  .st-key-step_w button:not([data-selected="true"]) p {display: none;}
+  .st-key-step_w button p {font-size: .78rem;}
+}
 /* Portada */
 .hero {padding: 1.6rem 1.8rem; margin: .2rem 0 1.4rem; border: 1px solid #2a2e39; border-radius: 18px;
        background: radial-gradient(1200px 300px at 0% 0%, rgba(41,98,255,.20), transparent 60%),
@@ -496,7 +527,7 @@ h_logo.html(f"<div class='topbar'><img src='data:image/svg+xml;base64,{logo_b64}
             f"title='{APP_NAME}'></div>")
 ss.setdefault("step_w", ss.step)
 step = h_nav.segmented_control("Pas", STEPS, key="step_w", required=True, label_visibility="collapsed",
-                               width="stretch")
+                               width="stretch", format_func=lambda x: x.split(" ", 3)[-1])
 ss.step = step
 STEP = STEPS.index(step)
 if STEP != 0 and not ss.get("profile_saved"):
@@ -755,8 +786,6 @@ if STEP == 0:
     <div class="hero-chip">📈 Preus històrics des del <b>2000</b></div>
     <div class="hero-chip">🔍 Dades contrastades amb una <b>segona font</b></div>
   </div>
-  <div class="hero-steps"><span><b>1</b>El teu perfil</span><span><b>2</b>La teva cartera</span>
-    <span><b>3</b>Resultats</span><span><b>4</b>Conclusions</span></div>
 </div>""")
     st.subheader("👤 El teu perfil d'inversor")
     st.caption("Respon quatre preguntes. Serveixen per proposar-te una cartera de partida i triar on invertiries "
