@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 from datetime import date
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 import numpy as np
 import pandas as pd
@@ -437,6 +438,30 @@ STEP = STEPS.index(step)
 if STEP != 0 and not ss.get("profile_saved"):
     st.warning("👤 Primer completa i desa el teu perfil (pas 1). És obligatori per fer servir CarteraLab.")
     STEP = 0
+# ---- Subscriptors que tornen: el navegador recorda el correu (galeta) i no cal tornar-lo a posar ------------------
+SUB_COOKIE = "carteralab_sub"
+
+
+def mask_email(e: str) -> str:
+    user, _, dom = e.partition("@")
+    return f"{user[:2]}{'•' * max(len(user) - 2, 1)}@{dom}"
+
+
+if "cookie_cmd" in ss:  # escriu o esborra la galeta (2 anys) al document de l'app
+    _mail = ss.pop("cookie_cmd")
+    _val = f"{SUB_COOKIE}={quote(_mail)};max-age=63072000" if _mail else f"{SUB_COOKIE}=;max-age=0"
+    st.iframe(f"<script>window.parent.document.cookie='{_val};path=/;SameSite=Lax';</script>", height=1)
+if not ss.get("sub_checked"):
+    ss.sub_checked = True
+    try:
+        _raw = st.context.cookies.get(SUB_COOKIE)
+        _known = unquote(_raw).strip().lower() if isinstance(_raw, str) else ""
+    except Exception:  # noqa: BLE001
+        _known = ""
+    if SUB.valid(_known):
+        ss.profile["newsletter"] = _known
+        st.toast(f"Hola de nou! Ja tenim el teu correu ({mask_email(_known)}): no cal que el tornis a posar.",
+                 icon="👋", duration="long")
 if ss.get("_last_step", STEP) != STEP:  # en canviar de pantalla, torna a dalt de tot
     st.iframe("<script>const d=window.parent.document;(d.querySelector('[data-testid=\"stMain\"]')||"
               "d.scrollingElement).scrollTo(0,0);window.parent.scrollTo(0,0);</script>", height=1)
@@ -595,12 +620,21 @@ rf = float(ss.profile["rf"]) / 100
 # =========================================================================== #
 # 1 · PERFIL
 # =========================================================================== #
+def forget_email() -> None:
+    ss.profile.pop("newsletter", None)
+    ss.cookie_cmd = ""
+    persist()
+
+
 def newsletter_box(pr: dict) -> None:
     """Correu per rebre novetats (opcional i amb consentiment explícit)."""
     if S.on_cloud() and not _has_secrets():
         return  # al núvol, fins que no hi hagi on desar-los (SUBSCRIBE_URL als Secrets), no es demana el correu
     if pr.get("newsletter"):
-        st.success(f"📬 Rebràs les novetats a **{pr['newsletter']}**.")
+        st.success(f"📬 Ja estàs subscrit amb **{pr['newsletter']}**. No cal que tornis a posar el correu: "
+                   "aquest navegador el recorda.")
+        st.button("No sóc jo / fer servir un altre correu", key="nl_forget", on_click=forget_email,
+                  type="tertiary")
         return
     with st.container(border=True):
         st.markdown("**📬 Vols rebre novetats i ofertes de CarteraLab?**")
@@ -614,6 +648,7 @@ def newsletter_box(pr: dict) -> None:
                                       local=not S.on_cloud())
             if done:
                 pr["newsletter"] = email.strip().lower()
+                ss.cookie_cmd = pr["newsletter"]
                 persist()
                 st.toast(msg, icon="✅")
                 st.rerun()
