@@ -21,7 +21,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-FOREIGN_MARKETS = {"XETRA", "AMS", "LSE", "US", "OTHER"}
+FOREIGN_MARKETS = {"XETRA", "AMS", "PAR", "MIL", "BRU", "LSE", "US", "OTHER"}
 
 
 @dataclass(frozen=True)

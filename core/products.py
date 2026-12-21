@@ -22,20 +22,28 @@ VANGUARD_COSTS = "https://fund-docs.vanguard.com/vanguard-funds-cost-and-charges
 # Borses: BME (Madrid), XETRA (Frankfurt), AMS (Euronext Amsterdam), LSE (Londres), US (EUA), FUND (fons, sense
 # borsa), CRYPTO, CASH
 MARKET_NAME = {"BME": "Bolsa de Madrid", "XETRA": "Xetra (Frankfurt)", "AMS": "Euronext Amsterdam",
+               "PAR": "Euronext París", "MIL": "Borsa de Milà", "BRU": "Euronext Brussel·les",
                "LSE": "Borsa de Londres", "US": "Borsa dels EUA", "FUND": "Fons d'inversió (sense borsa)",
                "CRYPTO": "Mercat cripto", "CASH": "—", "INDEX": "Índex (no invertible)", "OTHER": "Altres borses"}
 
 # Categories i zones. L'ordre és el que es mostra a l'app.
 CATEGORIES: dict[str, list[str]] = {
     "📈 Renda variable": ["🌍 Món", "🇺🇸 EUA (S&P 500)", "💻 EUA tecnologia (Nasdaq 100)", "🇪🇺 Europa",
-                          "🇪🇺 Zona euro (Euro Stoxx 50)", "🇪🇸 Espanya (IBEX 35)", "🌏 Emergents"],
-    "🏛️ Renda fixa": ["🇪🇺 Bons de govern zona euro", "🌐 Bons globals (cobertura en euros)"],
+                          "🇪🇺 Zona euro (Euro Stoxx 50)", "🇪🇸 Espanya (IBEX 35)", "🌏 Emergents", "🇯🇵 Japó",
+                          "🇮🇳 Índia", "🇨🇳 Xina", "🐣 Empreses petites (small caps)", "💰 Dividends",
+                          "🏘️ Immobiliari (REIT)", "🏭 Sectors i temàtics"],
+    "🏢 Accions": ["🇪🇸 Accions espanyoles", "🇺🇸 Accions dels EUA", "🇪🇺 Accions europees"],
+    "🏛️ Renda fixa": ["🇪🇺 Bons de govern zona euro", "🌐 Bons globals (cobertura en euros)",
+                      "💶 Monetari i curt termini (euros)", "🏢 Bons d'empresa en euros",
+                      "🇺🇸 Bons del Tresor dels EUA", "📈 Bons lligats a la inflació"],
     "🪙 Or": ["🪙 Or"],
-    "₿ Cripto": ["₿ Bitcoin", "Ξ Ethereum"],
+    "🥈 Plata": ["🥈 Plata"],
+    "₿ Cripto": ["₿ Bitcoin", "Ξ Ethereum", "🪙 Altres criptomonedes"],
     "💶 Efectiu": ["💶 Efectiu"],
 }
 # tipus de risc que fa servir el motor (per a les variants «sense cripto», etc.)
-CAT_TYPE = {"📈 Renda variable": "renda variable", "🏛️ Renda fixa": "bons", "🪙 Or": "or",
+CAT_TYPE = {"📈 Renda variable": "renda variable", "🏢 Accions": "renda variable", "🏛️ Renda fixa": "bons",
+            "🪙 Or": "or", "🥈 Plata": "or",
             "₿ Cripto": "cripto", "💶 Efectiu": "efectiu"}
 
 
@@ -50,6 +58,18 @@ def _fund(name, manager, isin, yahoo, ter, cat, zone, src, ref=None, ft=None):
     return dict(name=name, manager=manager, isin=isin, yahoo=yahoo, market="FUND", ter=ter, cat=cat, zone=zone,
                 kind="Fons indexat", ccy="EUR", policy="Acumulació", ref=ref, ter_src=src,
                 ft=ft, ft_symbol=f"{isin}:EUR", prefer="ft")
+
+
+def _stock(name, yahoo, market, zone, ccy="EUR"):
+    return dict(name=name, manager="—", isin="—", yahoo=yahoo, market=market, ter=None, cat="🏢 Accions",
+                zone=zone, kind="Acció", ccy=ccy, policy="Preus amb dividends reinvertits", ref=None, ter_src=None,
+                desc=f"Acció · {name} · {yahoo} (Yahoo Finance)")
+
+
+def _crypto(name, yahoo):
+    return dict(name=f"{name} (compra directa)", manager="—", isin="—", yahoo=yahoo, market="CRYPTO", ter=None,
+                cat="₿ Cripto", zone="🪙 Altres criptomonedes", kind="Criptomoneda", ccy="USD", policy="—",
+                ref=None, ter_src=None, desc=f"Preu {yahoo.replace('-', '/')} (Yahoo)")
 
 
 def _index(name, yahoo, ccy, cat, zone, check, desc):
@@ -137,6 +157,114 @@ PRODUCTS: dict[str, dict] = {
                  desc="Diners sense remunerar"),
 }
 
+# --------------------------------------------------------------------------------------------------------------- #
+# Ampliació del catàleg (21/12/2026). ETF: TER i nom de justETF; codi de Yahoo comprovat (nom, moneda EUR i
+# històric). Accions i cripto: codi de Yahoo comprovat (nom, moneda i històric des de la data de sortida a borsa).
+# --------------------------------------------------------------------------------------------------------------- #
+A, D = "Acumulació", "Distribució"
+_ETFS = {
+    # Món, S&P 500 i Europa (alternatives)
+    "XDWD": ("Xtrackers MSCI World UCITS ETF 1C", "Xtrackers (DWS)", "IE00BJ0KDQ92", "XDWD.DE", 0.12, "🌍 Món", A),
+    "SPYI": ("SPDR MSCI ACWI IMI UCITS ETF (Acc)", "SPDR (State Street)", "IE00B3YLTY66", "SPYI.DE", 0.17,
+             "🌍 Món", A),
+    "IUSQ": ("iShares MSCI ACWI UCITS ETF (Acc)", "iShares (BlackRock)", "IE00B6R52259", "IUSQ.DE", 0.20, "🌍 Món", A),
+    "IUSA": ("iShares Core S&P 500 UCITS ETF (Dist)", "iShares (BlackRock)", "IE0031442068", "IUSA.DE", 0.07,
+             "🇺🇸 EUA (S&P 500)", D),
+    "XDEW": ("Xtrackers S&P 500 Equal Weight UCITS ETF 1C", "Xtrackers (DWS)", "IE00BLNMYC90", "XDEW.DE", 0.15,
+             "🇺🇸 EUA (S&P 500)", A),
+    "EXSA": ("iShares STOXX Europe 600 UCITS ETF (DE)", "iShares (BlackRock)", "DE0002635307", "EXSA.DE", 0.20,
+             "🇪🇺 Europa", D),
+    "XSX6": ("Xtrackers STOXX Europe 600 UCITS ETF 1C", "Xtrackers (DWS)", "LU0328475792", "XSX6.DE", 0.20,
+             "🇪🇺 Europa", A),
+    # Països i regions
+    "EUNN": ("iShares Core MSCI Japan IMI UCITS ETF (Acc)", "iShares (BlackRock)", "IE00B4L5YX21", "EUNN.DE", 0.12,
+             "🇯🇵 Japó", A),
+    "QDV5": ("iShares MSCI India UCITS ETF (Acc)", "iShares (BlackRock)", "IE00BZCQB185", "QDV5.DE", 0.65,
+             "🇮🇳 Índia", A),
+    "XCS6": ("Xtrackers MSCI China UCITS ETF 1C", "Xtrackers (DWS)", "LU0514695690", "XCS6.DE", 0.65, "🇨🇳 Xina", A),
+    # Estils
+    "IUSN": ("iShares MSCI World Small Cap UCITS ETF (Acc)", "iShares (BlackRock)", "IE00BF4RFH31", "IUSN.DE", 0.35,
+             "🐣 Empreses petites (small caps)", A),
+    "ZPRR": ("SPDR Russell 2000 U.S. Small Cap UCITS ETF (Acc)", "SPDR (State Street)", "IE00BJ38QD84", "ZPRR.DE",
+             0.30, "🐣 Empreses petites (small caps)", A),
+    "VGWD": ("Vanguard FTSE All-World High Dividend Yield UCITS ETF (Dist)", "Vanguard", "IE00B8GKDB10", "VGWD.DE",
+             0.29, "💰 Dividends", D),
+    "SPYD": ("SPDR S&P U.S. Dividend Aristocrats UCITS ETF (Dist)", "SPDR (State Street)", "IE00B6YX5D40",
+             "SPYD.DE", 0.35, "💰 Dividends", D),
+    "IQQ6": ("iShares Developed Markets Property Yield UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B1FZS350",
+             "IQQ6.DE", 0.59, "🏘️ Immobiliari (REIT)", D),
+    # Sectors i temàtics
+    "QDVE": ("iShares S&P 500 Information Technology Sector UCITS ETF (Acc)", "iShares (BlackRock)",
+             "IE00B3WJKG14", "QDVE.DE", 0.15, "🏭 Sectors i temàtics", A),
+    "QDVG": ("iShares S&P 500 Health Care Sector UCITS ETF (Acc)", "iShares (BlackRock)", "IE00B43HR379",
+             "QDVG.DE", 0.15, "🏭 Sectors i temàtics", A),
+    "VVSM": ("VanEck Semiconductor UCITS ETF", "VanEck", "IE00BMC38736", "VVSM.DE", 0.35, "🏭 Sectors i temàtics", A),
+    "IQQH": ("iShares Global Clean Energy Transition UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B1XNHC34",
+             "IQQH.DE", 0.65, "🏭 Sectors i temàtics", D),
+    "DFEN": ("VanEck Defense UCITS ETF A", "VanEck", "IE000YYE6WK5", "DFEN.DE", 0.55, "🏭 Sectors i temàtics", A),
+    # Renda fixa
+    "XEON": ("Xtrackers II EUR Overnight Rate Swap UCITS ETF 1C", "Xtrackers (DWS)", "LU0290358497", "XEON.DE", 0.10,
+             "💶 Monetari i curt termini (euros)", A),
+    "IBGS": ("iShares € Govt Bond 1-3yr UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B14X4Q57", "IBGS.AS", 0.10,
+             "💶 Monetari i curt termini (euros)", D),
+    "EUN5": ("iShares Core € Corp Bond UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B3F81R35", "EUN5.DE", 0.09,
+             "🏢 Bons d'empresa en euros", D),
+    "EUNW": ("iShares € High Yield Corp Bond UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B66F4759", "EUNW.DE",
+             0.50, "🏢 Bons d'empresa en euros", D),
+    "IUSM": ("iShares $ Treasury Bond 7-10yr UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B1FZS798", "IUSM.DE",
+             0.07, "🇺🇸 Bons del Tresor dels EUA", D),
+    "IUSU": ("iShares $ Treasury Bond 1-3yr UCITS ETF (Dist)", "iShares (BlackRock)", "IE00B14X4S71", "IUSU.DE",
+             0.07, "🇺🇸 Bons del Tresor dels EUA", D),
+    "IBCI": ("iShares € Inflation Linked Govt Bond UCITS ETF (Acc)", "iShares (BlackRock)", "IE00B0M62X26",
+             "IBCI.AS", 0.09, "📈 Bons lligats a la inflació", A),
+}
+_RF_ZONES = {"💶 Monetari i curt termini (euros)", "🏢 Bons d'empresa en euros", "🇺🇸 Bons del Tresor dels EUA",
+             "📈 Bons lligats a la inflació"}
+_MKT = {".DE": "XETRA", ".AS": "AMS"}
+for _k, (_n, _m, _i, _y, _t, _z, _p) in _ETFS.items():
+    PRODUCTS[_k] = _etf(_n, _m, _i, _y, _MKT[_y[-3:]], _t, RF if _z in _RF_ZONES else RV, _z, _p)
+
+PRODUCTS["ISLN"] = _etf("iShares Physical Silver ETC", "iShares (BlackRock)", "IE00B4NCWG09", "ISLN.L", "LSE", 0.20,
+                        "🥈 Plata", "🥈 Plata", "Sense dividends (plata física)", ccy="USD", kind="ETC")
+
+for _y, _n in {"SOL-USD": "Solana", "XRP-USD": "XRP", "BNB-USD": "BNB", "ADA-USD": "Cardano",
+               "DOGE-USD": "Dogecoin"}.items():
+    PRODUCTS[_y.split("-")[0]] = _crypto(_n, _y)
+
+_ES, _US, _EU = "🇪🇸 Accions espanyoles", "🇺🇸 Accions dels EUA", "🇪🇺 Accions europees"
+STOCKS = {
+    _ES: {"SAN.MC": "Banco Santander", "BBVA.MC": "BBVA", "ITX.MC": "Inditex", "IBE.MC": "Iberdrola",
+          "TEF.MC": "Telefónica", "REP.MC": "Repsol", "CABK.MC": "CaixaBank", "AMS.MC": "Amadeus",
+          "FER.MC": "Ferrovial", "AENA.MC": "Aena", "CLNX.MC": "Cellnex", "ELE.MC": "Endesa", "NTGY.MC": "Naturgy",
+          "ENG.MC": "Enagás", "RED.MC": "Redeia (Red Eléctrica)", "GRF.MC": "Grifols", "ACS.MC": "ACS",
+          "ANA.MC": "Acciona", "ANE.MC": "Acciona Energía", "ACX.MC": "Acerinox", "BKT.MC": "Bankinter",
+          "SAB.MC": "Banco Sabadell", "UNI.MC": "Unicaja", "MAP.MC": "Mapfre", "MRL.MC": "Merlin Properties",
+          "COL.MC": "Colonial", "IAG.MC": "IAG (Iberia)", "IDR.MC": "Indra", "LOG.MC": "Logista",
+          "MTS.MC": "ArcelorMittal", "PUIG.MC": "Puig", "ROVI.MC": "Laboratorios Rovi", "SCYR.MC": "Sacyr",
+          "SLR.MC": "Solaria", "FDR.MC": "Fluidra"},
+    _US: {"AAPL": "Apple", "MSFT": "Microsoft", "NVDA": "Nvidia", "AMZN": "Amazon", "GOOGL": "Alphabet (Google)",
+          "META": "Meta (Facebook)", "TSLA": "Tesla", "BRK-B": "Berkshire Hathaway", "AVGO": "Broadcom",
+          "LLY": "Eli Lilly", "JPM": "JPMorgan Chase", "V": "Visa", "MA": "Mastercard", "UNH": "UnitedHealth",
+          "JNJ": "Johnson & Johnson", "PG": "Procter & Gamble", "KO": "Coca-Cola", "PEP": "PepsiCo",
+          "WMT": "Walmart", "COST": "Costco", "XOM": "ExxonMobil", "HD": "Home Depot", "MCD": "McDonald's",
+          "NKE": "Nike", "DIS": "Disney", "NFLX": "Netflix", "AMD": "AMD", "INTC": "Intel", "ORCL": "Oracle",
+          "ADBE": "Adobe", "NVO": "Novo Nordisk (ADR)"},
+    _EU: {"ASML.AS": "ASML", "MC.PA": "LVMH", "OR.PA": "L'Oréal", "RMS.PA": "Hermès", "KER.PA": "Kering",
+          "SAP.DE": "SAP", "SIE.DE": "Siemens", "ALV.DE": "Allianz", "MUV2.DE": "Munich Re", "DTE.DE": "Deutsche Telekom",
+          "MBG.DE": "Mercedes-Benz", "BMW.DE": "BMW", "VOW3.DE": "Volkswagen", "ADS.DE": "Adidas", "BAS.DE": "BASF",
+          "BAYN.DE": "Bayer", "IFX.DE": "Infineon", "DB1.DE": "Deutsche Börse", "TTE.PA": "TotalEnergies",
+          "SAN.PA": "Sanofi", "AIR.PA": "Airbus", "BNP.PA": "BNP Paribas", "CS.PA": "AXA", "SU.PA": "Schneider Electric",
+          "EL.PA": "EssilorLuxottica", "DG.PA": "Vinci", "ENEL.MI": "Enel", "ISP.MI": "Intesa Sanpaolo",
+          "UCG.MI": "UniCredit", "RACE.MI": "Ferrari", "INGA.AS": "ING", "AD.AS": "Ahold Delhaize",
+          "PRX.AS": "Prosus", "ABI.BR": "AB InBev"},
+}
+_SMKT = {".MC": "BME", ".DE": "XETRA", ".AS": "AMS", ".PA": "PAR", ".MI": "MIL", ".BR": "BRU"}
+for _z, _lst in STOCKS.items():
+    for _y, _n in _lst.items():
+        _sfx = "." + _y.split(".")[-1] if "." in _y else ""
+        PRODUCTS[f"S:{_y}"] = _stock(_n, _y, _SMKT.get(_sfx, "US"), _z, "USD" if _z == _US else "EUR")
+
+
 # Producte per defecte de cada zona (el que fan servir les carteres optimitzades amb «tots els actius»)
 DEFAULT_BY_ZONE = {"🌍 Món": "EUNL", "🇺🇸 EUA (S&P 500)": "SXR8", "💻 EUA tecnologia (Nasdaq 100)": "SXRV",
                    "🇪🇺 Europa": "IMAE", "🇪🇺 Zona euro (Euro Stoxx 50)": "EUN2", "🇪🇸 Espanya (IBEX 35)": "LYXIB",
@@ -147,7 +275,12 @@ DEFAULT_BY_ZONE = {"🌍 Món": "EUNL", "🇺🇸 EUA (S&P 500)": "SXR8", "💻 
 ICON = {"🌍 Món": "🌍", "🇺🇸 EUA (S&P 500)": "🇺🇸", "💻 EUA tecnologia (Nasdaq 100)": "💻", "🇪🇺 Europa": "🇪🇺",
         "🇪🇺 Zona euro (Euro Stoxx 50)": "🇪🇺", "🇪🇸 Espanya (IBEX 35)": "🇪🇸", "🌏 Emergents": "🌏",
         "🇪🇺 Bons de govern zona euro": "🏛️", "🌐 Bons globals (cobertura en euros)": "🏛️", "🪙 Or": "🪙",
-        "₿ Bitcoin": "₿", "Ξ Ethereum": "Ξ", "💶 Efectiu": "💶"}
+        "₿ Bitcoin": "₿", "Ξ Ethereum": "Ξ", "💶 Efectiu": "💶", "🇯🇵 Japó": "🇯🇵", "🇮🇳 Índia": "🇮🇳",
+        "🇨🇳 Xina": "🇨🇳", "🐣 Empreses petites (small caps)": "🐣", "💰 Dividends": "💰", "🏘️ Immobiliari (REIT)": "🏘️",
+        "🏭 Sectors i temàtics": "🏭", "🇪🇸 Accions espanyoles": "🇪🇸", "🇺🇸 Accions dels EUA": "🇺🇸",
+        "🇪🇺 Accions europees": "🇪🇺", "💶 Monetari i curt termini (euros)": "💶", "🏢 Bons d'empresa en euros": "🏢",
+        "🇺🇸 Bons del Tresor dels EUA": "🏛️", "📈 Bons lligats a la inflació": "🏛️", "🥈 Plata": "🥈",
+        "🪙 Altres criptomonedes": "🪙"}
 
 
 def catalog_entry(pid: str, p: dict) -> dict:
