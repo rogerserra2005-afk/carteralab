@@ -140,13 +140,19 @@ def pct(x: float, d: int = 1, sign: bool = False) -> str:
 
 ss = st.session_state
 
+PROFILE_FIELDS = ("name", "horizon", "reaction", "goal", "experience")
+
+
+def profile_complete(pr: dict) -> bool:
+    """El pas 1 és obligatori: nom i les quatre preguntes."""
+    return all(str(pr.get(k) or "").strip() for k in PROFILE_FIELDS)
+
 # --------------------------------------------------------------------------- #
 # Estat
 # --------------------------------------------------------------------------- #
 if "store" not in ss:
     ss.store = S.load()
-    ss.profile = {"name": "", "horizon": "Més de 10 anys", "reaction": "Esperaria que es recuperés",
-                  "goal": "Fer créixer els diners amb un risc moderat", "experience": "Una mica",
+    ss.profile = {"name": "", "horizon": None, "reaction": None, "goal": None, "experience": None,
                   "broker": "myinvestor", "initial": 10_000, "rebalance": "Anual", "rf": 2.0,
                   "crypto_pct": 0.0, **ss.store.get("profile", {})}
     ss.port = {}
@@ -156,6 +162,7 @@ if "store" not in ss:
     ss.period = "Tot"
     ss.opt_all = False
     ss.variant = {}          # «La meva variant»
+    ss.profile_saved = profile_complete(ss.profile) and bool(ss.store.get("profile"))
 
 
 def all_products() -> dict:
@@ -376,13 +383,39 @@ def persist() -> None:
     S.save(ss.store)
 
 
+def subscribe_url() -> str | None:
+    return st.secrets.get("SUBSCRIBE_URL") if _has_secrets() else None
+
+
+def save_profile() -> None:
+    """Desa el perfil (obligatori per continuar) i n'envia una fila al full de seguiment."""
+    if not profile_complete(ss.profile):
+        return
+    persist()
+    first = not ss.get("profile_logged")
+    ss.profile_saved = True
+    if first:
+        pr = ss.profile
+        SUB.log_profile({k: pr.get(k) for k in ("name", "horizon", "reaction", "goal", "experience", "risk",
+                                                 "broker", "initial")} | {"newsletter": bool(pr.get("newsletter"))},
+                        url=subscribe_url(), local=not S.on_cloud())
+        ss.profile_logged = True
+    ss.msg = "Desat el perfil."
+
+
 def nav(i: int) -> None:
     """Botons Enrere / Següent al final de cada pantalla."""
     st.divider()
     b1, _, b2 = st.columns([1, 3, 1])
     if i > 0:
         b1.button(f"← {STEPS[i - 1].split('·')[1].strip()}", on_click=go_step, args=(i - 1,), width="stretch")
-    if i < len(STEPS) - 1:
+    if i == 0:
+        def save_and_go():
+            save_profile()
+            go_step(1)
+        b2.button("Desa i continua →", on_click=save_and_go, type="primary", width="stretch",
+                  disabled=not profile_complete(ss.profile))
+    elif i < len(STEPS) - 1:
         b2.button(f"{STEPS[i + 1].split('·')[1].strip()} →", on_click=go_step, args=(i + 1,), type="primary",
                   width="stretch", disabled=(i == 1 and not ss.port))
 
@@ -399,6 +432,9 @@ step = h_nav.segmented_control("Pas", STEPS, key="step_w", required=True, label_
                                width="stretch")
 ss.step = step
 STEP = STEPS.index(step)
+if STEP != 0 and not ss.get("profile_saved"):
+    st.warning("👤 Primer completa i desa el teu perfil (pas 1). És obligatori per fer servir CarteraLab.")
+    STEP = 0
 if ss.get("_last_step", STEP) != STEP:  # en canviar de pantalla, torna a dalt de tot
     st.iframe("<script>const d=window.parent.document;(d.querySelector('[data-testid=\"stMain\"]')||"
               "d.scrollingElement).scrollTo(0,0);window.parent.scrollTo(0,0);</script>", height=1)
@@ -571,7 +607,7 @@ def newsletter_box(pr: dict) -> None:
         ok = st.checkbox("Accepto que CarteraLab desi el meu correu per enviar-me novetats i comunicacions "
                          "comercials. Em puc donar de baixa quan vulgui.", key="nl_ok")
         if st.button("Subscriure'm", key="nl_btn", disabled=not (ok and email.strip())):
-            url = st.secrets.get("SUBSCRIBE_URL") if _has_secrets() else None
+            url = subscribe_url()
             done, msg = SUB.subscribe(email, pr.get("name", ""), pr.get("risk", ""), url=url,
                                       local=not S.on_cloud())
             if done:
@@ -598,33 +634,43 @@ if STEP == 0:
     pr = ss.profile
     c1, c2 = st.columns(2, gap="large")
     with c1:
-        pr["name"] = st.text_input("Nom (opcional)", value=pr["name"], placeholder="p. ex. Roger")
+        pr["name"] = st.text_input("Nom *", value=pr["name"], placeholder="p. ex. Roger", max_chars=60)
         newsletter_box(pr)
+
+        def ask(label, opts, key, horizontal=True):
+            cur = pr.get(key)
+            pr[key] = st.radio(label + " *", opts, index=opts.index(cur) if cur in opts else None,
+                               horizontal=horizontal, key=f"q_{key}")
         H = ["Menys de 3 anys", "De 3 a 10 anys", "Més de 10 anys"]
-        pr["horizon"] = st.radio("⏳ Quant de temps penses deixar els diners invertits?", H,
-                                 index=H.index(pr["horizon"]), horizontal=True)
+        ask("⏳ Quant de temps penses deixar els diners invertits?", H, "horizon")
         R = ["Ho vendria tot", "Esperaria que es recuperés", "Compraria més"]
-        pr["reaction"] = st.radio("📉 Si la teva cartera caigués un 20 % en un mes, què faries?", R,
-                                  index=R.index(pr["reaction"]), horizontal=True)
+        ask("📉 Si la teva cartera caigués un 20 % en un mes, què faries?", R, "reaction")
         G = ["No perdre diners", "Fer créixer els diners amb un risc moderat", "Guanyar el màxim possible"]
-        pr["goal"] = st.radio("🎯 Què és el més important per a tu?", G, index=G.index(pr["goal"]))
+        ask("🎯 Què és el més important per a tu?", G, "goal", horizontal=False)
         E = ["Cap", "Una mica", "Bastanta"]
-        pr["experience"] = st.radio("📚 Experiència invertint", E, index=E.index(pr["experience"]), horizontal=True)
-    score = H.index(pr["horizon"]) + R.index(pr["reaction"]) + G.index(pr["goal"]) + E.index(pr["experience"]) * 0.5
-    risk = "Conservador" if score <= 2 else ("Moderat" if score <= 4.5 else "Agressiu")
-    pr["risk"] = risk
+        ask("📚 Experiència invertint", E, "experience")
+        st.caption(r"\* Obligatori. En desar el perfil, les respostes es guarden per millorar CarteraLab.")
+    complete = profile_complete(pr)
+    if complete:
+        score = (H.index(pr["horizon"]) + R.index(pr["reaction"]) + G.index(pr["goal"])
+                 + E.index(pr["experience"]) * 0.5)
+        risk = "Conservador" if score <= 2 else ("Moderat" if score <= 4.5 else "Agressiu")
+        pr["risk"] = risk
     with c2:
-        with st.container(border=True):
-            emo = {"Conservador": "🛡️", "Moderat": "⚖️", "Agressiu": "🔥"}[risk]
-            st.markdown(f"### {emo} Perfil **{risk.lower()}**")
-            st.caption({"Conservador": "Prioritzes no perdre. T'encaixa una cartera amb molta renda fixa i poc "
-                                       "risc, encara que guanyi menys.",
-                        "Moderat": "Acceptes alts i baixos a canvi de més rendiment. T'encaixa una cartera "
-                                   "equilibrada entre accions, bons i or.",
-                        "Agressiu": "Tens temps i aguantes caigudes fortes. T'encaixa una cartera amb molta renda "
-                                    "variable i, si vols, una part de cripto."}[risk])
-            st.button(f"Fes servir la plantilla {PROFILE_TEMPLATE[risk]} →", type="primary",
-                      on_click=lambda: (apply_template(PROFILE_TEMPLATE[risk]), go_step(1)))
+        if not complete:
+            st.info("✍️ Escriu el teu nom i respon les quatre preguntes per veure el teu perfil d'inversor.")
+        else:
+            with st.container(border=True):
+                emo = {"Conservador": "🛡️", "Moderat": "⚖️", "Agressiu": "🔥"}[risk]
+                st.markdown(f"### {emo} Perfil **{risk.lower()}**")
+                st.caption({"Conservador": "Prioritzes no perdre. T'encaixa una cartera amb molta renda fixa i poc "
+                                           "risc, encara que guanyi menys.",
+                            "Moderat": "Acceptes alts i baixos a canvi de més rendiment. T'encaixa una cartera "
+                                       "equilibrada entre accions, bons i or.",
+                            "Agressiu": "Tens temps i aguantes caigudes fortes. T'encaixa una cartera amb molta renda "
+                                        "variable i, si vols, una part de cripto."}[risk])
+                st.button(f"Fes servir la plantilla {PROFILE_TEMPLATE[risk]} →", type="primary",
+                          on_click=lambda: (save_profile(), apply_template(PROFILE_TEMPLATE[risk]), go_step(1)))
         bk = list(C.BROKERS)
         pr["broker"] = st.selectbox("🏦 On invertiries? (bròker)", bk, index=bk.index(pr["broker"]),
                                     format_func=lambda k: C.BROKERS[k].name,
@@ -646,10 +692,8 @@ if STEP == 0:
                 "Comissió de l'exchange de cripto (%)", value=float(pr["crypto_pct"]), min_value=0.0, step=0.1,
                 help="Els brókers d'aquest model no venen cripto directament: es compra en un exchange. "
                      "Posa-hi la comissió del teu (per defecte 0 %).")
-    if st.button("💾 Desa el perfil", help="Es desa al teu ordinador. A la versió web només dura la sessió."):
-        persist()
-        ss.msg = "Desat el perfil." if not S.on_cloud() else "ℹ️ A la versió web el perfil dura la sessió."
-        st.rerun()
+    if not complete:
+        st.caption("⬆️ Completa els camps obligatoris per poder desar el perfil i continuar.")
     nav(0)
     st.stop()
 
