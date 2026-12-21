@@ -205,6 +205,8 @@ def prod_line(pid: str) -> str:
         bits.append(p["manager"])
     if p["isin"] != "—":
         bits.append(f"ISIN {p['isin']}")
+    elif p["kind"] == "Acció" and p.get("yahoo"):
+        bits.append(p["yahoo"])
     if p.get("ter") is not None:
         bits.append(f"TER {p['ter']:.2f} %".replace(".", ","))
     bits.append(PR.MARKET_NAME.get(p["market"], p["market"]))
@@ -703,7 +705,8 @@ if STEP == 0:
 if STEP == 1:
     st.subheader("🧺 Crea la teva cartera")
     st.caption("Parteix d'una plantilla o comença de zero. Tria la zona on vols invertir i el **producte concret** "
-               "(ETF o fons indexat, amb la seva gestora i ISIN). Els % s'ajusten sols perquè sumin 100 %.")
+               "(ETF, fons indexat o acció). Hi ha més de 150 actius a punt, sense haver de buscar cap codi. Els % "
+               "s'ajusten sols perquè sumin 100 %.")
     st.markdown("**Punt de partida**")
     names_t = list(TEMPLATES)
     tcols = st.columns(4)
@@ -734,7 +737,8 @@ if STEP == 1:
                                                               f"{res[i]['kind']} · {res[i]['ccy']} · "
                                                               f"{'Yahoo' if res[i]['source'].startswith('Yahoo') else 'FT'}")
                         r = res[min(pick, len(res) - 1)]
-                        kind = st.selectbox("És…", list(PR.CATEGORIES)[:3], key="search_type",
+                        kind = st.selectbox("És…", ["📈 Renda variable", "🏢 Accions", "🏛️ Renda fixa", "🪙 Or",
+                                                    "🥈 Plata"], key="search_type",
                                             help="Serveix per a les variants (p. ex. «sense cripto»).")
 
                         def add_found(r=r, kind=kind):
@@ -755,10 +759,20 @@ if STEP == 1:
             else:
                 zones = PR.CATEGORIES[cat]
                 zone = zones[0] if len(zones) == 1 else st.selectbox(
-                    "A quin índex o zona et vols indexar?", zones, key=f"zone_{cat}")
+                    "De quina borsa?" if cat == "🏢 Accions" else "A quin índex o zona et vols indexar?", zones,
+                    key=f"zone_{cat}")
                 opts = PR.products_in_zone(zone)
-                pid = opts[0] if len(opts) == 1 else st.radio(
-                    "Quin producte concret?", opts, key=f"prod_{zone}", format_func=lambda k: PR.PRODUCTS[k]["name"])
+                if len(opts) == 1:
+                    pid = opts[0]
+                elif len(opts) <= 6:
+                    pid = st.radio("Quin producte concret?", opts, key=f"prod_{zone}",
+                                   format_func=lambda k: PR.PRODUCTS[k]["name"])
+                else:
+                    pid = st.selectbox(
+                        "Quina empresa?" if cat == "🏢 Accions" else "Quin producte concret?", opts,
+                        key=f"prod_{zone}", help="Pots escriure per buscar a la llista.",
+                        format_func=lambda k: f"{PR.PRODUCTS[k]['name']} · {PR.PRODUCTS[k]['yahoo']}"
+                        if PR.PRODUCTS[k]["kind"] == "Acció" else PR.PRODUCTS[k]["name"])
                 p = PR.PRODUCTS[pid]
                 st.caption(prod_line(pid) + (f" · {p['policy']}" if p["policy"] != "—" else ""))
                 if p["market"] == "INDEX":
