@@ -59,3 +59,33 @@ def subscribe(email: str, name: str = "", profile: str = "", url: str | None = N
             w.writeheader()
         w.writerow(row)
     return True, "Fet! T'avisarem de les novetats."
+
+
+PROFILES = FILE.parent / "perfils.csv"
+PROFILE_COLS = ["data", "nom", "horitzo", "reaccio", "objectiu", "experiencia", "perfil", "broker", "import",
+                "correu_deixat"]
+
+
+def log_profile(p: dict, url: str | None = None, local: bool = True) -> bool:
+    """Registra un perfil desat (per mesurar quants usuaris deixen el correu). No avisa l'usuari si falla."""
+    row = {"tipus": "perfil", "data": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "nom": str(p.get("name") or "").strip()[:60], "horitzo": p.get("horizon"), "reaccio": p.get("reaction"),
+           "objectiu": p.get("goal"), "experiencia": p.get("experience"), "perfil": p.get("risk"),
+           "broker": p.get("broker"), "import": p.get("initial"),
+           "correu_deixat": "sí" if p.get("newsletter") else "no"}
+    if url:
+        try:
+            r = requests.post(url, json=row, timeout=15)
+            return r.ok and r.text.strip() == "ok"
+        except requests.RequestException:
+            return False
+    if not local:
+        return False
+    PROFILES.parent.mkdir(parents=True, exist_ok=True)
+    new = not PROFILES.exists()
+    with PROFILES.open("a", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=PROFILE_COLS)
+        if new:
+            w.writeheader()
+        w.writerow({k: row[k] for k in PROFILE_COLS})
+    return True
