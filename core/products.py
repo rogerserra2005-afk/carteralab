@@ -217,18 +217,40 @@ _ETFS = {
              0.07, "Bons del Tresor dels EUA", D),
     "IBCI": ("iShares € Inflation Linked Govt Bond UCITS ETF (Acc)", "iShares (BlackRock)", "IE00B0M62X26",
              "IBCI.AS", 0.09, "Bons lligats a la inflació", A),
+    # Ampliació del 24/12/2026 (nom comprovat a Yahoo Finance i TER a la fitxa de justETF de cada ISIN)
+    "SPPW": ('SPDR MSCI World UCITS ETF (Acc)', 'SPDR (State Street)', 'IE00BFY0GT14', 'SPPW.DE', 0.12, 'Món', A),
+    "VUAA": ('Vanguard S&P 500 UCITS ETF (Acc)', 'Vanguard', 'IE00BFMXXD54', 'VUAA.DE', 0.07, 'EUA (S&P 500)', A),
+    "EXXT": ('iShares NASDAQ-100 UCITS ETF (DE)', 'iShares (BlackRock)', 'DE000A0F5UF5', 'EXXT.DE', 0.3, 'EUA tecnologia (Nasdaq 100)', D),
+    "XMEU": ('Xtrackers MSCI Europe UCITS ETF 1C', 'Xtrackers (DWS)', 'LU0274209237', 'XMEU.DE', 0.12, 'Europa', A),
+    "EXS1": ('iShares Core DAX UCITS ETF (DE)', 'iShares (BlackRock)', 'DE0005933931', 'EXS1.DE', 0.16, 'Europa', A),
+    "VFEM": ('Vanguard FTSE Emerging Markets UCITS ETF (Dist)', 'Vanguard', 'IE00B3VVMM84', 'VFEM.DE', 0.17, 'Emergents', D),
+    "XMME": ('Xtrackers MSCI Emerging Markets UCITS ETF 1C', 'Xtrackers (DWS)', 'IE00BTJRMP35', 'XMME.DE', 0.18, 'Emergents', A),
+    "IS3Q": ('iShares Edge MSCI World Quality Factor UCITS ETF (Acc)', 'iShares (BlackRock)', 'IE00BP3QZ601', 'IS3Q.DE', 0.25, 'Sectors i temàtics', A),
+    "IS3S": ('iShares Edge MSCI World Value Factor UCITS ETF (Acc)', 'iShares (BlackRock)', 'IE00BP3QZB59', 'IS3S.DE', 0.25, 'Sectors i temàtics', A),
+    "IS3R": ('iShares Edge MSCI World Momentum Factor UCITS ETF (Acc)', 'iShares (BlackRock)', 'IE00BP3QZ825', 'IS3R.DE', 0.25, 'Sectors i temàtics', A),
+    "XDWT": ('Xtrackers MSCI World Information Technology UCITS ETF 1C', 'Xtrackers (DWS)', 'IE00BM67HT60', 'XDWT.DE', 0.25, 'Sectors i temàtics', A),
+    "2B76": ('iShares Automation & Robotics UCITS ETF (Acc)', 'iShares (BlackRock)', 'IE00BYZK4552', '2B76.DE', 0.4, 'Sectors i temàtics', A),
+    "XAIX": ('Xtrackers Artificial Intelligence & Big Data UCITS ETF 1C', 'Xtrackers (DWS)', 'IE00BGV5VN51', 'XAIX.DE', 0.35, 'Sectors i temàtics', A),
+    "VAGF": ('Vanguard Global Aggregate Bond UCITS ETF EUR Hedged (Acc)', 'Vanguard', 'IE00BG47KH54', 'VAGF.DE', 0.08, 'Bons globals (cobertura en euros)', A),
+    "SXRT": ('iShares Core EURO STOXX 50 UCITS ETF (Acc)', 'iShares (BlackRock)', 'IE00B53L3W79', 'SXRT.DE', 0.1, 'Zona euro (Euro Stoxx 50)', A),
+    "IQQ0": ('iShares Edge MSCI World Minimum Volatility UCITS ETF (Acc)', 'iShares (BlackRock)', 'IE00B8FHGS14', 'IQQ0.DE', 0.3, 'Sectors i temàtics', A),
+    "EXV1": ('iShares STOXX Europe 600 Banks UCITS ETF (DE)', 'iShares (BlackRock)', 'DE000A0F5UJ7', 'EXV1.DE', 0.47, 'Sectors i temàtics', D),
+    "ZPRV": ('SPDR MSCI USA Small Cap Value Weighted UCITS ETF', 'SPDR (State Street)', 'IE00BSPLC413', 'ZPRV.DE', 0.3, 'Empreses petites (small caps)', A),
+    "TDIV": ('VanEck Morningstar Developed Markets Dividend Leaders UCITS ETF', 'VanEck', 'NL0011683594', 'TDIV.AS', 0.38, 'Dividends', D),
 }
-_RF_ZONES = {"Monetari i curt termini (euros)", "Bons d'empresa en euros", "Bons del Tresor dels EUA",
+_RF_ZONES = {"Monetari i curt termini (euros)", "Bons globals (cobertura en euros)", "Bons de govern zona euro", "Bons d'empresa en euros", "Bons del Tresor dels EUA",
              "Bons lligats a la inflació"}
 _MKT = {".DE": "XETRA", ".AS": "AMS"}
 for _k, (_n, _m, _i, _y, _t, _z, _p) in _ETFS.items():
     PRODUCTS[_k] = _etf(_n, _m, _i, _y, _MKT[_y[-3:]], _t, RF if _z in _RF_ZONES else RV, _z, _p)
 
+PRODUCTS["4GLD"] = _etf("Xetra-Gold", "Deutsche Börse Commodities", "DE000A0S9GB0", "4GLD.DE", "XETRA", 0.0, "Or",
+                        "Or", "Sense dividends (or físic)", kind="ETC")
 PRODUCTS["ISLN"] = _etf("iShares Physical Silver ETC", "iShares (BlackRock)", "IE00B4NCWG09", "ISLN.L", "LSE", 0.20,
                         "Plata", "Plata", "Sense dividends (plata física)", ccy="USD", kind="ETC")
 
 for _y, _n in {"SOL-USD": "Solana", "XRP-USD": "XRP", "BNB-USD": "BNB", "ADA-USD": "Cardano",
-               "DOGE-USD": "Dogecoin"}.items():
+               "DOGE-USD": "Dogecoin", "AVAX-USD": "Avalanche", "DOT-USD": "Polkadot", "LINK-USD": "Chainlink", "LTC-USD": "Litecoin", "TRX-USD": "Tron"}.items():
     PRODUCTS[_y.split("-")[0]] = _crypto(_n, _y)
 
 _ES, _US, _EU = "Accions espanyoles", "Accions dels EUA", "Accions europees"
@@ -241,14 +263,16 @@ STOCKS = {
           "SAB.MC": "Banco Sabadell", "UNI.MC": "Unicaja", "MAP.MC": "Mapfre", "MRL.MC": "Merlin Properties",
           "COL.MC": "Colonial", "IAG.MC": "IAG (Iberia)", "IDR.MC": "Indra", "LOG.MC": "Logista",
           "MTS.MC": "ArcelorMittal", "PUIG.MC": "Puig", "ROVI.MC": "Laboratorios Rovi", "SCYR.MC": "Sacyr",
-          "SLR.MC": "Solaria", "FDR.MC": "Fluidra"},
+          "SLR.MC": "Solaria", "FDR.MC": "Fluidra",
+          "VIS.MC": "Viscofan", "EBRO.MC": "Ebro Foods", "CIE.MC": "CIE Automotive", "MEL.MC": "Meliá Hotels", "TRE.MC": "Técnicas Reunidas", "PHM.MC": "PharmaMar", "FAE.MC": "Faes Farma", "ALM.MC": "Almirall", "CAF.MC": "CAF", "A3M.MC": "Atresmedia", "ENC.MC": "Ence", "VID.MC": "Vidrala", "LDA.MC": "Línea Directa", "EDR.MC": "eDreams Odigeo", "APAM.MC": "Aperam", "GEST.MC": "Gestamp"},
     _US: {"AAPL": "Apple", "MSFT": "Microsoft", "NVDA": "Nvidia", "AMZN": "Amazon", "GOOGL": "Alphabet (Google)",
           "META": "Meta (Facebook)", "TSLA": "Tesla", "BRK-B": "Berkshire Hathaway", "AVGO": "Broadcom",
           "LLY": "Eli Lilly", "JPM": "JPMorgan Chase", "V": "Visa", "MA": "Mastercard", "UNH": "UnitedHealth",
           "JNJ": "Johnson & Johnson", "PG": "Procter & Gamble", "KO": "Coca-Cola", "PEP": "PepsiCo",
           "WMT": "Walmart", "COST": "Costco", "XOM": "ExxonMobil", "HD": "Home Depot", "MCD": "McDonald's",
           "NKE": "Nike", "DIS": "Disney", "NFLX": "Netflix", "AMD": "AMD", "INTC": "Intel", "ORCL": "Oracle",
-          "ADBE": "Adobe", "NVO": "Novo Nordisk (ADR)"},
+          "ADBE": "Adobe", "NVO": "Novo Nordisk (ADR)",
+          "CRM": "Salesforce", "CSCO": "Cisco", "ABBV": "AbbVie", "MRK": "Merck & Co.", "PFE": "Pfizer", "TMO": "Thermo Fisher", "ABT": "Abbott", "BAC": "Bank of America", "WFC": "Wells Fargo", "GS": "Goldman Sachs", "MS": "Morgan Stanley", "C": "Citigroup", "AXP": "American Express", "BLK": "BlackRock", "CVX": "Chevron", "COP": "ConocoPhillips", "LIN": "Linde", "CAT": "Caterpillar", "GE": "GE Aerospace", "HON": "Honeywell", "BA": "Boeing", "LMT": "Lockheed Martin", "RTX": "RTX", "UPS": "UPS", "UNP": "Union Pacific", "IBM": "IBM", "QCOM": "Qualcomm", "TXN": "Texas Instruments", "AMAT": "Applied Materials", "MU": "Micron", "INTU": "Intuit", "NOW": "ServiceNow", "UBER": "Uber", "PYPL": "PayPal", "SBUX": "Starbucks", "T": "AT&T", "VZ": "Verizon", "CMCSA": "Comcast", "PM": "Philip Morris", "MDLZ": "Mondelez", "CL": "Colgate-Palmolive", "TGT": "Target", "LOW": "Lowe's", "BKNG": "Booking", "SPGI": "S&P Global", "ISRG": "Intuitive Surgical", "AMGN": "Amgen", "GILD": "Gilead", "DE": "Deere", "PLTR": "Palantir", "TSM": "TSMC (ADR)", "BABA": "Alibaba (ADR)", "TM": "Toyota (ADR)", "SONY": "Sony (ADR)", "SHOP": "Shopify", "ANET": "Arista Networks", "PANW": "Palo Alto Networks"},
     _EU: {"ASML.AS": "ASML", "MC.PA": "LVMH", "OR.PA": "L'Oréal", "RMS.PA": "Hermès", "KER.PA": "Kering",
           "SAP.DE": "SAP", "SIE.DE": "Siemens", "ALV.DE": "Allianz", "MUV2.DE": "Munich Re", "DTE.DE": "Deutsche Telekom",
           "MBG.DE": "Mercedes-Benz", "BMW.DE": "BMW", "VOW3.DE": "Volkswagen", "ADS.DE": "Adidas", "BAS.DE": "BASF",
@@ -256,9 +280,10 @@ STOCKS = {
           "SAN.PA": "Sanofi", "AIR.PA": "Airbus", "BNP.PA": "BNP Paribas", "CS.PA": "AXA", "SU.PA": "Schneider Electric",
           "EL.PA": "EssilorLuxottica", "DG.PA": "Vinci", "ENEL.MI": "Enel", "ISP.MI": "Intesa Sanpaolo",
           "UCG.MI": "UniCredit", "RACE.MI": "Ferrari", "INGA.AS": "ING", "AD.AS": "Ahold Delhaize",
-          "PRX.AS": "Prosus", "ABI.BR": "AB InBev"},
+          "PRX.AS": "Prosus", "ABI.BR": "AB InBev",
+          "AI.PA": "Air Liquide", "SAF.PA": "Safran", "RI.PA": "Pernod Ricard", "BN.PA": "Danone", "ORA.PA": "Orange", "STLAM.MI": "Stellantis", "ENI.MI": "Eni", "G.MI": "Generali", "PHIA.AS": "Philips", "HEIA.AS": "Heineken", "ADYEN.AS": "Adyen", "WKL.AS": "Wolters Kluwer", "ASM.AS": "ASM International", "RHM.DE": "Rheinmetall", "DHL.DE": "DHL Group", "EOAN.DE": "E.ON", "RWE.DE": "RWE", "HEN3.DE": "Henkel", "DBK.DE": "Deutsche Bank", "CBK.DE": "Commerzbank", "MTX.DE": "MTU Aero Engines", "KBC.BR": "KBC", "UCB.BR": "UCB", "NOKIA.HE": "Nokia", "KNEBV.HE": "Kone", "NDA-FI.HE": "Nordea", "CAP.PA": "Capgemini", "SGO.PA": "Saint-Gobain", "ACA.PA": "Crédit Agricole", "PRY.MI": "Prysmian"},
 }
-_SMKT = {".MC": "BME", ".DE": "XETRA", ".AS": "AMS", ".PA": "PAR", ".MI": "MIL", ".BR": "BRU"}
+_SMKT = {".MC": "BME", ".DE": "XETRA", ".AS": "AMS", ".PA": "PAR", ".MI": "MIL", ".BR": "BRU", ".HE": "OTHER"}
 for _z, _lst in STOCKS.items():
     for _y, _n in _lst.items():
         _sfx = "." + _y.split(".")[-1] if "." in _y else ""
@@ -281,6 +306,14 @@ ICON = {"Món": "", "EUA (S&P 500)": "", "EUA tecnologia (Nasdaq 100)": "", "Eur
         "Accions europees": "", "Monetari i curt termini (euros)": "", "Bons d'empresa en euros": "",
         "Bons del Tresor dels EUA": "", "Bons lligats a la inflació": "", "Plata": "",
         "Altres criptomonedes": ""}
+
+
+# Fiabilitat de la mostra (calculat el 24/12/2026 amb la capitalització de Yahoo Finance de cada acció)
+WORLD_MCAP_USD_T = 157.8          # capitalització borsària mundial, bilions de $ (SIFMA Capital Markets Fact Book 2026, dada del 2025)
+WORLD_MCAP_SRC = "https://www.sifma.org/news/blog/2026-capital-markets-fact-book-key-findings"
+STOCKS_MCAP_USD_T = 57.0          # suma de les accions individuals del catàleg
+WORLD_ETF_COVERAGE = "90-95 %"    # el FTSE All-World (VWCE/VWRL) cobreix aquest % de la capitalització invertible
+WORLD_ETF_SRC = "https://www.lseg.com/en/ftse-russell/indices/ftseall-world"
 
 
 def catalog_entry(pid: str, p: dict) -> dict:

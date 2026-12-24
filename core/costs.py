@@ -1,6 +1,6 @@
 """Comissions dels brókers (clients minoristes a Espanya).
 
-Fonts consultades el 19/12/2026:
+Fonts consultades el 19/12/2026 (Trade Republic, Interactive Brokers, ING i Openbank el 24/12/2026):
   * DEGIRO: https://www.degiro.es/tarifas (pàgina oficial; «tarifas actualizadas el 01.10.2025»).
   * CaixaBank: https://www.caixabank.es/particular/bolsa-mercados/tarifas.html (tarifa oficial sense pack,
     IVA inclòs) i https://www.caixabank.es/particular/bolsa-mercados/etfs.html («els ETF tenen les mateixes
@@ -147,7 +147,56 @@ CAIXABANK = Broker(
                 "Amb un pack de compravenda (de 7,26 € a 36,30 €/mes) les tarifes nacionals baixen; no es modelitza."],
 )
 
-BROKERS: dict[str, Broker] = {b.key: b for b in (DEGIRO, MYINVESTOR, CAIXABANK, NONE)}
+TRADE_REPUBLIC = Broker(
+    "traderepublic", "Trade Republic", "https://traderepublic.com/es-es",
+    etf_home=Fee(fixed=1.0), etf_foreign=Fee(fixed=1.0), stock_home=Fee(fixed=1.0), stock_foreign=Fee(fixed=1.0),
+    fund=Fee(fixed=1.0),
+    fx_pct=0.0,                                                    # opera en euros a la seva borsa (LS Exchange)
+    verified="1 € per ordre a qualsevol producte i import (les inversions periòdiques són gratuïtes). Sense "
+             "custòdia ni manteniment. Tots els productes es compren en euros.",
+    unverified=["Xifres de webs de comparació (justETF, Rankia, HelpMyCash): confirma-les a la llista de preus "
+                "oficial de traderepublic.com.",
+                "No ven fons d'inversió tradicionals: un fons es calcula com un ETF (1 €)."],
+)
+
+INTERACTIVE_BROKERS = Broker(
+    "ibkr", "Interactive Brokers", "https://www.interactivebrokers.ie/en/pricing/commissions-stocks-europe.php",
+    etf_home=Fee(pct=0.0005, min=1.25, max=29.0), etf_foreign=Fee(pct=0.0005, min=1.25, max=29.0),
+    stock_home=Fee(pct=0.0005, min=1.25, max=29.0), stock_foreign=Fee(pct=0.0005, min=1.25, max=29.0),
+    fund=Fee(pct=0.0005, min=1.25, max=29.0),
+    fx_pct=0.0002,                                                 # canvi de divisa ≈ 0,002 % (+ mínim 2 $)
+    verified="Oficial (interactivebrokers.ie, tarifa «tiered» europea): 0,05 % de l'import, mínim 1,25 € i màxim "
+             "29 € per ordre. Sense custòdia. Canvi de divisa gairebé gratuït.",
+    unverified=["Les accions dels EUA es cobren per acció (0,0035 $, mín. 0,35 $); aquí s'aproximen amb la "
+                "tarifa europea.", "Canvi de divisa: s'aproxima a 0,02 % (no inclou el mínim de 2 $)."],
+)
+
+ING = Broker(
+    "ing", "ING (Broker Naranja)", "https://www.ing.es/broker-naranja",
+    etf_home=Fee(fixed=3.0, pct=0.001), etf_foreign=Fee(fixed=3.0, pct=0.001),
+    stock_home=Fee(fixed=3.0, pct=0.001), stock_foreign=Fee(fixed=3.0, pct=0.001),
+    fund=Fee(),
+    fx_pct=0.005,
+    verified="3 € + 0,10 % per operació, al mercat nacional i a l'internacional (amb 15 operacions o més al "
+             "trimestre baixa a 1,5 € + 0,05 %). Sense custòdia. Canvi de divisa 0,50 %.",
+    unverified=["Xifres de webs de comparació (Rankia, Finect, Funds Society): confirma-les al PDF de tarifes "
+                "d'ing.es.", "No inclou el cànon de borsa ni els 4,84 € per trimestre sense operar."],
+)
+
+OPENBANK = Broker(
+    "openbank", "Openbank", "https://www.openbank.es/inversiones/invertir-etfs",
+    etf_home=Fee(fixed=1.0), etf_foreign=Fee(fixed=1.0), stock_home=Fee(fixed=1.0), stock_foreign=Fee(fixed=1.0),
+    fund=Fee(),
+    fx_pct=0.01,
+    verified="Des de l'octubre de 2026: 1 € per operació d'accions i ETF a qualsevol mercat i import, i sense "
+             "custòdia. Canvi de divisa 1 %.",
+    unverified=["Xifres de la nota de premsa d'Openbank i de webs de comparació (Finect, Finantres): confirma-les "
+                "a «Tarifas Tú Inviertes» d'openbank.es.", "Les simulacions anteriors a l'octubre de 2026 fan "
+                "servir igualment la tarifa nova."],
+)
+
+BROKERS: dict[str, Broker] = {b.key: b for b in (DEGIRO, MYINVESTOR, CAIXABANK, TRADE_REPUBLIC, INTERACTIVE_BROKERS,
+                                                 ING, OPENBANK, NONE)}
 
 
 def trade_cost(broker: Broker, amount: float, product: dict, crypto_pct: float = 0.0) -> float:
